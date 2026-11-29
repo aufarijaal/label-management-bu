@@ -170,16 +170,50 @@ const TABLE_NAME = 'order_data';
 
 type MovementRow = Pick<
     OrderData,
-    'id' | 'fty_sap' | 'model_name' | 'art' | 'destination' | 'in_at' | 'in_by' | 'out_at' | 'out_by'
+    'id' | 'fty_sap' | 'model_name' | 'art' | 'destination' | 'out_at' | 'out_by'
 >;
 
-type StatusFilter = 'all' | 'in' | 'out' | 'completed';
+type DatePreset = 'today' | 'yesterday' | 'week' | 'month' | 'all';
+
+function getLocalDateString(date: Date): string {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function getDatePresetRange(preset: Exclude<DatePreset, 'all'>): { from: string; to: string } {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (preset === 'today') {
+        const value = getLocalDateString(today);
+        return { from: value, to: value };
+    }
+
+    if (preset === 'yesterday') {
+        const yesterday = new Date(today);
+        yesterday.setDate(yesterday.getDate() - 1);
+        const value = getLocalDateString(yesterday);
+        return { from: value, to: value };
+    }
+
+    if (preset === 'week') {
+        const from = new Date(today);
+        const day = from.getDay();
+        const daysSinceMonday = day === 0 ? 6 : day - 1;
+        from.setDate(from.getDate() - daysSinceMonday);
+        return { from: getLocalDateString(from), to: getLocalDateString(today) };
+    }
+
+    const from = new Date(today.getFullYear(), today.getMonth(), 1);
+    return { from: getLocalDateString(from), to: getLocalDateString(today) };
+}
+
+type StatusFilter = 'all';
 
 const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
     { value: 'all', label: 'All' },
-    { value: 'in', label: 'In' },
-    { value: 'out', label: 'Out' },
-    { value: 'completed', label: 'Completed (In + Out)' },
 ];
 
 function formatDate(value: string | null): string {
@@ -187,15 +221,6 @@ function formatDate(value: string | null): string {
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return value;
     return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-}
-
-function statusOf(row: MovementRow): string {
-    const hasIn = Boolean(row.in_at);
-    const hasOut = Boolean(row.out_at);
-    if (hasIn && hasOut) return 'Completed';
-    if (hasIn) return 'In';
-    if (hasOut) return 'Out';
-    return 'Not Started';
 }
 
 function toIsoDateOnly(value: string): string | null {
@@ -213,11 +238,11 @@ export default function PoMovementHistoryPage() {
 
     const [searchInput, setSearchInput] = React.useState('');
     const [search, setSearch] = React.useState('');
-    const [statusFilter, setStatusFilter] = React.useState<StatusFilter>('all');
-    const [dateFrom, setDateFrom] = React.useState('');
-    const [dateTo, setDateTo] = React.useState('');
+    const [datePreset, setDatePreset] = React.useState<DatePreset>('today');
+    const initialToday = getLocalDateString(new Date());
+    const [dateFrom, setDateFrom] = React.useState(initialToday);
+    const [dateTo, setDateTo] = React.useState(initialToday);
 
-    const [summary, setSummary] = React.useState({ total: 0, in: 0, out: 0, completed: 0, pending: 0 });
     const lastFetchKeyRef = React.useRef<string | null>(null);
 
     // Multi PO Search dialog
@@ -238,29 +263,6 @@ export default function PoMovementHistoryPage() {
         return () => clearTimeout(t);
     }, [searchInput]);
 
-    const fetchSummary = React.useCallback(async () => {
-        const countOf = async (build: (q: any) => any) => {
-            const { count, error: err } = await build(
-                supabase.from(TABLE_NAME).select('id', { count: 'exact', head: true })
-            );
-            if (err) throw new Error(err.message);
-            return count ?? 0;
-        };
-
-        try {
-            const [total, inCount, outCount, completed, pending] = await Promise.all([
-                countOf((q) => q),
-                countOf((q) => q.not('in_at', 'is', null)),
-                countOf((q) => q.not('out_at', 'is', null)),
-                countOf((q) => q.not('in_at', 'is', null).not('out_at', 'is', null)),
-                countOf((q) => q.is('in_at', null).is('out_at', null)),
-            ]);
-            setSummary({ total, in: inCount, out: outCount, completed, pending });
-        } catch (err) {
-            console.error('Failed to load movement summary:', err);
-        }
-    }, []);
-
     const fetchRows = React.useCallback(async (force = false) => {
         setLoading(true);
         setError(null);
@@ -274,7 +276,6 @@ export default function PoMovementHistoryPage() {
 
         const fetchKey = JSON.stringify({
             search,
-            statusFilter,
             effectiveFrom,
             effectiveTo,
             multiPoList,
@@ -290,10 +291,8 @@ export default function PoMovementHistoryPage() {
         const buildQuery = () => {
             let query = supabase
                 .from(TABLE_NAME)
-                .select('id, fty_sap, model_name, art, destination, in_at, in_by, out_at, out_by');
-
-            // Only show POs that have actual in/out activity.
-            query = query.or('in_at.not.is.null,out_at.not.is.null');
+                .select('id, fty_sap, model_name, art, destination, out_at, out_by')
+                .not('out_at', 'is', null);
 
             if (search) {
                 const term = `%${search.replace(/[%_,()]/g, ' ').trim()}%`;
@@ -302,31 +301,11 @@ export default function PoMovementHistoryPage() {
                 }
             }
 
-            switch (statusFilter) {
-                case 'in':
-                    query = query.not('in_at', 'is', null);
-                    break;
-                case 'out':
-                    query = query.not('out_at', 'is', null);
-                    break;
-                case 'completed':
-                    query = query.not('in_at', 'is', null).not('out_at', 'is', null);
-                    break;
+            if (effectiveFrom) {
+                query = query.gte('out_at', effectiveFrom);
             }
-
-            if (effectiveFrom || effectiveTo) {
-                const inFilters = ['in_at.not.is.null'];
-                const outFilters = ['out_at.not.is.null'];
-                if (effectiveFrom) {
-                    inFilters.push(`in_at.gte.${effectiveFrom}`);
-                    outFilters.push(`out_at.gte.${effectiveFrom}`);
-                }
-                if (effectiveTo) {
-                    inFilters.push(`in_at.lte.${effectiveTo}`);
-                    outFilters.push(`out_at.lte.${effectiveTo}`);
-                }
-
-                query = query.or(`and(${inFilters.join(',')}),and(${outFilters.join(',')})`);
+            if (effectiveTo) {
+                query = query.lte('out_at', effectiveTo);
             }
 
             return query;
@@ -348,9 +327,8 @@ export default function PoMovementHistoryPage() {
 
             // Newest activity first.
             const activityTime = (row: MovementRow) => {
-                const inTime = row.in_at ? new Date(row.in_at).getTime() : 0;
                 const outTime = row.out_at ? new Date(row.out_at).getTime() : 0;
-                return Math.max(inTime, outTime);
+                return outTime;
             };
             allRows.sort((a, b) => activityTime(b) - activityTime(a));
 
@@ -368,31 +346,33 @@ export default function PoMovementHistoryPage() {
             setRows([]);
         }
         setLoading(false);
-    }, [search, statusFilter, dateFrom, dateTo, multiPoList]);
-
-    React.useEffect(() => {
-        fetchSummary();
-    }, [fetchSummary]);
+    }, [search, dateFrom, dateTo, multiPoList]);
 
     React.useEffect(() => {
         fetchRows();
     }, [fetchRows]);
 
     function handleRefresh() {
-        fetchSummary();
         fetchRows(true);
     }
 
     function clearDateRange() {
+        setDatePreset('all');
         setDateFrom('');
         setDateTo('');
+    }
+
+    function applyDatePreset(preset: Exclude<DatePreset, 'all'>) {
+        const range = getDatePresetRange(preset);
+        setDatePreset(preset);
+        setDateFrom(range.from);
+        setDateTo(range.to);
     }
 
     const hasDateFilter = Boolean(dateFrom || dateTo);
 
     const htTheme = mode === 'dark' ? MUIThemeForHTTableDark : MUIThemeForHTTableLight;
 
-    // Flatten each row for the grid, with the status derived from in/out activity.
     const tableData = React.useMemo(
         () =>
             rows.map((row) => ({
@@ -401,11 +381,8 @@ export default function PoMovementHistoryPage() {
                 model_name: row.model_name ?? '—',
                 art: row.art ?? '—',
                 destination: row.destination ?? '—',
-                in_at: formatDate(row.in_at),
-                in_by: row.in_by ?? '—',
                 out_at: formatDate(row.out_at),
                 out_by: row.out_by ?? '—',
-                status: statusOf(row),
             })),
         [rows]
     );
@@ -428,70 +405,19 @@ export default function PoMovementHistoryPage() {
         []
     );
 
-    const statusRenderer = React.useCallback(
-        (
-            instance: Handsontable.Core,
-            td: HTMLTableCellElement,
-            row: number,
-            col: number,
-            prop: string | number,
-            value: unknown
-        ) => {
-            td.innerHTML = '';
-            td.style.textAlign = 'center';
-            td.style.backgroundColor = 'transparent';
-
-            const badge = document.createElement('span');
-            badge.style.display = 'inline-block';
-            badge.style.padding = '2px 8px';
-            badge.style.borderRadius = '999px';
-            badge.style.fontWeight = '600';
-            badge.style.fontSize = '12px';
-            badge.style.lineHeight = '1.2';
-            if (value === 'Completed') {
-                badge.style.backgroundColor = mode === 'dark' ? '#0f3a20' : '#e6f4ea';
-                badge.style.color = mode === 'dark' ? '#81c995' : '#137333';
-            } else if (value === 'In') {
-                badge.style.backgroundColor = mode === 'dark' ? '#102a4c' : '#e8f0fe';
-                badge.style.color = mode === 'dark' ? '#8ab4f8' : '#1967d2';
-            } else if (value === 'Out') {
-                badge.style.backgroundColor = mode === 'dark' ? '#3c2f0b' : '#fef7e0';
-                badge.style.color = mode === 'dark' ? '#fdd663' : '#8a5a00';
-            } else {
-                badge.style.backgroundColor = mode === 'dark' ? '#2c2c2c' : '#f1f3f4';
-                badge.style.color = mode === 'dark' ? '#9aa0a6' : '#5f6368';
-            }
-            badge.textContent = (value as string) ?? '—';
-            td.appendChild(badge);
-            return td;
-        },
-        [mode]
-    );
-
     const hotColumns = React.useMemo<Handsontable.ColumnSettings[]>(
         () => [
             { data: 'fty_sap', type: 'text', readOnly: true },
             { data: 'model_name', type: 'text', readOnly: true },
             { data: 'art', type: 'text', readOnly: true },
             { data: 'destination', type: 'text', readOnly: true },
-            { data: 'in_at', type: 'text', readOnly: true, renderer: dateRenderer },
-            { data: 'in_by', type: 'text', readOnly: true },
             { data: 'out_at', type: 'text', readOnly: true, renderer: dateRenderer },
             { data: 'out_by', type: 'text', readOnly: true },
-            { data: 'status', type: 'text', readOnly: true, renderer: statusRenderer },
         ],
-        [dateRenderer, statusRenderer]
+        [dateRenderer]
     );
 
-    const HOT_HEADERS = ['PO', 'Model', 'Article', 'Destination', 'In At', 'In By', 'Out At', 'Out By', 'Status'];
-
-    const summaryCards = [
-        { label: 'Total POs', value: summary.total, icon: <Inventory2Icon />, color: 'text.primary' },
-        { label: 'In', value: summary.in, icon: <LoginIcon />, color: 'info.main' },
-        { label: 'Out', value: summary.out, icon: <LogoutIcon />, color: 'warning.main' },
-        { label: 'Completed', value: summary.completed, icon: <TaskAltIcon />, color: 'success.main' },
-        { label: 'Not Started', value: summary.pending, icon: <PendingActionsIcon />, color: 'text.secondary' },
-    ];
+    const HOT_HEADERS = ['PO', 'Model', 'Article', 'Destination', 'Out At', 'Out By'];
 
     const hotRef = React.useRef<HotTableRef>(null);
 
@@ -506,10 +432,10 @@ export default function PoMovementHistoryPage() {
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 4, flexWrap: 'wrap', gap: 2 }}>
                     <Box>
                         <Typography variant="h4" fontWeight={700}>
-                            PO Movement
+                            PO Out Movement History
                         </Typography>
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                            Track in &amp; out movement of purchase orders.
+                            View outbound movement records for purchase orders.
                         </Typography>
                     </Box>
                     <Button
@@ -521,27 +447,6 @@ export default function PoMovementHistoryPage() {
                         Record Movement
                     </Button>
                 </Box>
-
-                {/* Summary cards */}
-                <Grid container spacing={2} sx={{ mb: 4 }}>
-                    {summaryCards.map((card) => (
-                        <Grid item xs={6} sm={4} md={2.4} key={card.label}>
-                            <Card elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 3 }}>
-                                <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: card.color, mb: 0.5 }}>
-                                        {card.icon}
-                                        <Typography variant="body2" color="text.secondary">
-                                            {card.label}
-                                        </Typography>
-                                    </Box>
-                                    <Typography variant="h5" fontWeight={700}>
-                                        {card.value.toLocaleString()}
-                                    </Typography>
-                                </CardContent>
-                            </Card>
-                        </Grid>
-                    ))}
-                </Grid>
 
                 {/* Filters */}
                 <Card elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 3, mb: 2 }}>
@@ -567,39 +472,56 @@ export default function PoMovementHistoryPage() {
                                 ) : null,
                             }}
                         />
-                        <FormControl size="small" sx={{ minWidth: 200 }}>
-                            <InputLabel id="movement-status-label">Status</InputLabel>
-                            <Select
-                                labelId="movement-status-label"
-                                value={statusFilter}
-                                label="Status"
-                                onChange={(e: SelectChangeEvent) => setStatusFilter(e.target.value as StatusFilter)}
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+                            {([
+                                ['today', 'Today'],
+                                ['yesterday', 'Yesterday'],
+                                ['week', 'This Week'],
+                                ['month', 'This Month'],
+                            ] as [Exclude<DatePreset, 'all'>, string][]).map(([preset, label]) => (
+                                <Button
+                                    key={preset}
+                                    size="small"
+                                    variant={datePreset === preset ? 'contained' : 'outlined'}
+                                    onClick={() => applyDatePreset(preset)}
+                                    sx={{ textTransform: 'none', minWidth: 'auto' }}
+                                >
+                                    {label}
+                                </Button>
+                            ))}
+                            <Button
+                                size="small"
+                                variant={datePreset === 'all' ? 'contained' : 'outlined'}
+                                onClick={clearDateRange}
+                                sx={{ textTransform: 'none', minWidth: 'auto' }}
                             >
-                                {STATUS_OPTIONS.map((opt) => (
-                                    <MenuItem key={opt.value} value={opt.value}>
-                                        {opt.label}
-                                    </MenuItem>
-                                ))}
-                            </Select>
-                        </FormControl>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 280 }}>
+                                All
+                            </Button>
+                        </Box>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                             <TextField
                                 size="small"
                                 type="date"
                                 label="From"
                                 value={dateFrom}
-                                onChange={(e) => setDateFrom(e.target.value)}
+                                onChange={(e) => {
+                                    setDatePreset('all');
+                                    setDateFrom(e.target.value);
+                                }}
                                 InputLabelProps={{ shrink: true }}
-                                sx={{ minWidth: 140 }}
+                                sx={{ width: 150 }}
                             />
                             <TextField
                                 size="small"
                                 type="date"
                                 label="To"
                                 value={dateTo}
-                                onChange={(e) => setDateTo(e.target.value)}
+                                onChange={(e) => {
+                                    setDatePreset('all');
+                                    setDateTo(e.target.value);
+                                }}
                                 InputLabelProps={{ shrink: true }}
-                                sx={{ minWidth: 140 }}
+                                sx={{ width: 150 }}
                             />
                             {hasDateFilter ? (
                                 <Tooltip title="Clear date range">
@@ -627,7 +549,7 @@ export default function PoMovementHistoryPage() {
                 </Card>
 
                 {/* Table */}
-                <Box sx={{ position: 'relative', mb: 4 }}>
+                <Box sx={{ position: 'relative', mb: 4, width: '100%', minWidth: 0 }}>
                     {loading && (
                         <Box
                             sx={{
@@ -654,6 +576,7 @@ export default function PoMovementHistoryPage() {
                         rowHeights={40}
                         width="100%"
                         height="calc(100vh - 400px)"
+                        stretchH="all"
                         licenseKey="non-commercial-and-evaluation"
                         theme={htTheme}
                     />
