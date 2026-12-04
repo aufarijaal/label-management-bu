@@ -38,6 +38,7 @@ export type OrderData = {
     out_by: string | null;
     gtn: string | null;
     release_date: string | null;
+    crd: string | null;
     model_number: string | null;
     model_name: string | null;
     art: string | null;

@@ -31,6 +31,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import EditIcon from '@mui/icons-material/Edit';
+import { PhotoSizeSelectActualRounded as RoundPhotoSizeSelectActual } from '@mui/icons-material';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabaseClient';
 
@@ -39,7 +40,7 @@ const ORDER_DATA_TABLE = 'order_data';
 const STORAGE_KEY_OPERATOR = 'po_movement_operator_name';
 const PO_LENGTH = 8;
 
-// MUI's icon set has no 1D-barcode glyph — reuse the original inline SVG.
+// MUI's icon set has no 1D-barcode glyph â€” reuse the original inline SVG.
 function BarcodeIcon(props) {
     return (
         <Box component="svg" viewBox="0 0 24 24" sx={{ width: 20, height: 20, ...props.sx }}>
@@ -122,6 +123,13 @@ export default function PoMovementPage() {
 
     const [snackbar, setSnackbar] = React.useState(null); // { severity, message }
 
+    // ---- PO details popup ----
+    const [detailsOpen, setDetailsOpen] = React.useState(false);
+    const [detailsLoading, setDetailsLoading] = React.useState(false);
+    const [detailsItem, setDetailsItem] = React.useState(null);
+    const [detailsRows, setDetailsRows] = React.useState([]);
+    const [detailsError, setDetailsError] = React.useState('');
+
     /* ---------------------------------------------------------------------
        If this device has no saved operator name yet, fall back to the
        signed-in Google account's name/email so returning users usually
@@ -165,7 +173,7 @@ export default function PoMovementPage() {
     }
 
     /* ---------------------------------------------------------------------
-       Manual entry — mirrors a handheld scanner typing digits + Enter into
+       Manual entry â€” mirrors a handheld scanner typing digits + Enter into
        a focused field: auto-commits at 8 digits, refocuses for the next one.
        --------------------------------------------------------------------- */
     function handleManualChange(e) {
@@ -271,6 +279,64 @@ export default function PoMovementPage() {
     }, [scannerOpen, scannerMode]);
 
     /* ---------------------------------------------------------------------
+       PO details popup
+       --------------------------------------------------------------------- */
+    async function openPoDetails(item) {
+        setDetailsItem(item);
+        setDetailsRows([]);
+        setDetailsError('');
+        setDetailsOpen(true);
+        setDetailsLoading(true);
+
+        try {
+            const poSapNumber = formatPo(item);
+            const { data, error } = await supabase
+                .from(ORDER_DATA_TABLE)
+                .select('*')
+                .eq('fty_sap', poSapNumber);
+
+            if (error) throw new Error(error.message);
+            setDetailsRows(data || []);
+            if (!data || data.length === 0) setDetailsError('PO not found in order data');
+        } catch (err) {
+            setDetailsError(err?.message || 'Failed to load PO details');
+        } finally {
+            setDetailsLoading(false);
+        }
+    }
+
+    function closePoDetails() {
+        setDetailsOpen(false);
+        setDetailsItem(null);
+        setDetailsRows([]);
+        setDetailsError('');
+    }
+
+    const detailSizeFields = [
+        ['1', 'size_1'], ['1.5', 'size_1t'], ['2', 'size_2'], ['2.5', 'size_2t'],
+        ['3', 'size_3'], ['3.5', 'size_3t'], ['4', 'size_4'], ['4.5', 'size_4t'],
+        ['5', 'size_5'], ['5.5', 'size_5t'], ['6', 'size_6'], ['6.5', 'size_6t'],
+        ['7', 'size_7'], ['7.5', 'size_7t'], ['8', 'size_8'], ['8.5', 'size_8t'],
+        ['9', 'size_9'], ['9.5', 'size_9t'], ['10', 'size_10'], ['10.5', 'size_10t'],
+        ['11', 'size_11'], ['11.5', 'size_11t'], ['12', 'size_12'], ['12.5', 'size_12t'],
+        ['13', 'size_13'], ['13.5', 'size_13t']
+    ];
+
+    const firstDetailRow = detailsRows.find((row) => row) || null;
+    const detailSizes = detailSizeFields
+        .map(([label, field]) => ({
+            label,
+            qty: detailsRows.reduce((sum, row) => sum + (Number(row[field]) || 0), 0)
+        }))
+        .filter((size) => size.qty > 0);
+    const detailQtyTotal = detailSizes.reduce((sum, size) => sum + size.qty, 0);
+
+    const detailValue = (field) => {
+        const value = firstDetailRow?.[field];
+        return value === null || value === undefined || value === '' ? '—' : String(value);
+    };
+
+    /* ---------------------------------------------------------------------
        Confirm + batch submit
        --------------------------------------------------------------------- */
     function startMovement(action) {
@@ -346,7 +412,7 @@ export default function PoMovementPage() {
                 : { ok: false, errorMessage: 'PO not found in order data' };
         } catch (err) {
             console.error('Submit failed for', poSapNumber, err);
-            return { ok: false, errorMessage: err?.message || 'Failed to save — try again' };
+            return { ok: false, errorMessage: err?.message || 'Failed to save â€” try again' };
         }
     }
 
@@ -358,7 +424,7 @@ export default function PoMovementPage() {
             )
         );
 
-        // Submitted one at a time (not in parallel) — Apps Script web apps can
+        // Submitted one at a time (not in parallel) â€” Apps Script web apps can
         // throttle or drop concurrent requests, and this lets each PO report
         // its own success/failure instead of the whole batch failing together.
         for (const item of targetItems) {
@@ -489,7 +555,7 @@ export default function PoMovementPage() {
 
                             {items.length === 0 ? (
                                 <Typography variant="body2" color="text.secondary">
-                                    No POs added yet — scan or type an 8-digit PO number above.
+                                    No POs added yet â€” scan or type an 8-digit PO number above.
                                 </Typography>
                             ) : (
                                 <List disablePadding>
@@ -499,16 +565,26 @@ export default function PoMovementPage() {
                                             <ListItem
                                                 disableGutters
                                                 secondaryAction={
-                                                    <IconButton edge="end" disabled={submitting} onClick={() => removeItem(item.id)}>
-                                                        <DeleteOutlineIcon color="action" />
-                                                    </IconButton>
+                                                    <Stack direction="row" spacing={0.5}>
+                                                        <IconButton
+                                                            edge="end"
+                                                            disabled={submitting || detailsLoading}
+                                                            onClick={() => openPoDetails(item)}
+                                                            aria-label={`Show details for ${formatPo(item)}`}
+                                                        >
+                                                            <RoundPhotoSizeSelectActual color="action" />
+                                                        </IconButton>
+                                                        <IconButton edge="end" disabled={submitting} onClick={() => removeItem(item.id)}>
+                                                            <DeleteOutlineIcon color="action" />
+                                                        </IconButton>
+                                                    </Stack>
                                                 }
                                             >
                                                 <ListItemText
                                                     primary={formatPo(item)}
                                                     secondary={
                                                         item.status === 'error'
-                                                            ? item.errorMessage || 'Failed to save — try again'
+                                                            ? item.errorMessage || 'Failed to save â€” try again'
                                                             : item.method
                                                     }
                                                     secondaryTypographyProps={{
@@ -623,7 +699,7 @@ export default function PoMovementPage() {
                                 <ListItemText
                                     primary={formatPo(item)}
                                     secondary={
-                                        item.status === 'error' && item.errorMessage ? `${item.method} — ${item.errorMessage}` : item.method
+                                        item.status === 'error' && item.errorMessage ? `${item.method} â€” ${item.errorMessage}` : item.method
                                     }
                                     secondaryTypographyProps={{
                                         sx: { color: item.status === 'error' ? 'error.main' : 'text.secondary' }
@@ -635,7 +711,7 @@ export default function PoMovementPage() {
                     {hasStarted && allSubmitted && (
                         <Typography variant="body2" sx={{ mt: 1.5 }} color={failedCount ? 'error' : 'success.main'}>
                             {succeededCount} of {items.length} saved
-                            {failedCount ? ` — ${failedCount} rejected/failed (see details above)` : ''}
+                            {failedCount ? ` â€” ${failedCount} rejected/failed (see details above)` : ''}
                         </Typography>
                     )}
                 </DialogContent>
@@ -648,7 +724,7 @@ export default function PoMovementPage() {
                             </Button>
                         </>
                     )}
-                    {submitting && <Button disabled>Saving…</Button>}
+                    {submitting && <Button disabled>Savingâ€¦</Button>}
                     {hasStarted && allSubmitted && failedCount > 0 && (
                         <>
                             <Button onClick={closeConfirmDialog}>Close</Button>
@@ -657,6 +733,65 @@ export default function PoMovementPage() {
                             </Button>
                         </>
                     )}
+                </DialogActions>
+            </Dialog>
+
+            {/* PO details popup */}
+            <Dialog open={detailsOpen} onClose={closePoDetails} maxWidth="sm" fullWidth>
+                <DialogTitle>PO Details — {detailsItem ? formatPo(detailsItem) : ''}</DialogTitle>
+                <DialogContent dividers>
+                    {detailsLoading ? (
+                        <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}>
+                            <CircularProgress size={24} />
+                        </Box>
+                    ) : detailsError ? (
+                        <Alert severity="error">{detailsError}</Alert>
+                    ) : firstDetailRow ? (
+                        <Stack spacing={2}>
+                            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
+                                {([
+                                    ['Article', detailValue('art')],
+                                    ['Model name', detailValue('model_name')],
+                                    ['Country', detailValue('destination')],
+                                    ['GTN', detailValue('gtn')],
+                                    ['Old GTN', detailValue('old_gtn')],
+                                    ['Old SAP', detailValue('old_sap')],
+                                    ['CRD', detailValue('crd')],
+                                    ['Qty total', detailQtyTotal],
+                                    ['How many sizes', detailSizes.length]
+                                ] as [string, React.ReactNode][]).map(([label, value]) => (
+                                    <React.Fragment key={label}>
+                                        <Typography variant="body2" color="text.secondary">
+                                            {label}
+                                        </Typography>
+                                        <Typography variant="subtitle1" fontWeight={500}>
+                                            {value}
+                                        </Typography>
+                                    </React.Fragment>
+                                ))}
+                            </Box>
+                            <Divider sx={{ borderColor: theme.palette.divider }} />
+                            <Box>
+                                <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
+                                    Sizes and quantities
+                                </Typography>
+                                {detailSizes.length ? (
+                                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                                        {detailSizes.map((size) => (
+                                            <Chip key={size.label} label={`${size.label}: ${size.qty}`} variant="outlined" sx={{ borderColor: theme.palette.divider }} />
+                                        ))}
+                                    </Box>
+                                ) : (
+                                    <Typography variant="body2" color="text.secondary">
+                                        No size quantities found.
+                                    </Typography>
+                                )}
+                            </Box>
+                        </Stack>
+                    ) : null}
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={closePoDetails}>Close</Button>
                 </DialogActions>
             </Dialog>
 

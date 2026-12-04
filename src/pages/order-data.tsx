@@ -36,6 +36,8 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import SearchIcon from '@mui/icons-material/Search';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import ViewColumnIcon from '@mui/icons-material/ViewColumn';
+import AddIcon from '@mui/icons-material/Add';
+import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
 import Grid from '@mui/material/Grid';
 import * as XLSX from 'xlsx';
 import { useAuth } from '../context/AuthContext';
@@ -175,6 +177,7 @@ type FormState = {
     fty_sap: string;
     gtn: string;
     release_date: string;
+    crd: string;
     model_number: string;
     model_name: string;
     art: string;
@@ -215,6 +218,7 @@ const EMPTY_FORM: FormState = {
     fty_sap: '',
     gtn: '',
     release_date: '',
+    crd: '',
     model_number: '',
     model_name: '',
     art: '',
@@ -293,6 +297,7 @@ function mapRowToForm(row: OrderData): FormState {
     });
 
     form.release_date = row.release_date ?? '';
+    form.crd = row.crd ?? '';
 
     SIZE_KEYS.forEach((field) => {
         form[field] = row[field] == null ? '' : String(row[field]);
@@ -305,6 +310,7 @@ function buildPayload(form: FormState) {
     const payload: Record<string, string | number | boolean | null> = {
         cancel_status: form.cancel_status,
         release_date: form.release_date ? form.release_date : null,
+        crd: form.crd ? form.crd : null,
     };
 
     TEXT_FIELDS.forEach((field) => {
@@ -473,6 +479,7 @@ const UPLOAD_FIELDS: UploadFieldKey[] = [
     'fty_sap',
     'gtn',
     'release_date',
+    'crd',
     'model_number',
     'model_name',
     'art',
@@ -512,6 +519,7 @@ const UPLOAD_HEADER_ALIASES: Record<UploadFieldKey, string[]> = {
     fty_sap: ['FTY SAP#', 'fty_sap', 'FTY SAP'],
     gtn: ['Order Number (GTN)', 'gtn', 'GTN'],
     release_date: ['接单日-Released date', 'release_date', 'Released date'],
+    crd: ['Customer Request Date', 'CRD', 'crd'],
     model_number: ['Model Number', 'model_number'],
     model_name: ['Model Name', 'model_name'],
     art: ['Article Number', 'art'],
@@ -562,6 +570,7 @@ type OrderTableRow = Record<SizeKey, number | null> & {
     id: number;
     cancel_status: string;
     release_date: string;
+    crd: string;
     fty_sap: string;
     gtn: string;
     old_gtn: string;
@@ -578,6 +587,7 @@ const ORDER_TABLE_COLUMN_DEFINITIONS = [
     { key: 'id', label: 'ID', type: 'numeric' as const },
     { key: 'cancel_status', label: 'Cancel Status', type: 'text' as const },
     { key: 'release_date', label: 'Release Date', type: 'text' as const },
+    { key: 'crd', label: 'Customer Request Date', type: 'text' as const },
     { key: 'fty_sap', label: 'FTY SAP', type: 'text' as const },
     { key: 'gtn', label: 'GTN', type: 'text' as const },
     { key: 'old_gtn', label: 'Old GTN', type: 'text' as const },
@@ -591,7 +601,6 @@ const ORDER_TABLE_COLUMN_DEFINITIONS = [
         label: field.replace('size_', 'SIZE ').toUpperCase(),
         type: 'numeric' as const,
     })),
-    { key: 'total_qty', label: 'Total Qty', type: 'numeric' as const },
     { key: 'changes', label: 'Changes', type: 'text' as const },
 ] as const;
 
@@ -685,6 +694,10 @@ export default function OrderDataPage() {
         severity: 'success',
     });
 
+    const [directPoOpen, setDirectPoOpen] = React.useState(false);
+    const [directPoInput, setDirectPoInput] = React.useState('');
+    const [directPoError, setDirectPoError] = React.useState<string | null>(null);
+
     const fetchRows = React.useCallback(async () => {
         setFetching(true);
         setFetchError(null);
@@ -752,6 +765,7 @@ export default function OrderDataPage() {
                 row.old_sap,
                 row.changes,
                 row.release_date,
+                row.crd,
             ];
             return pool.some((value) => String(value ?? '').toLowerCase().includes(q));
         });
@@ -765,6 +779,7 @@ export default function OrderDataPage() {
             id: row.id,
             cancel_status: row.cancel_status ? 'true' : 'false',
             release_date: row.release_date ?? '-',
+            crd: row.crd ?? '-',
             fty_sap: row.fty_sap ?? '-',
             gtn: row.gtn ?? '-',
             old_gtn: row.old_gtn ?? '-',
@@ -991,7 +1006,7 @@ export default function OrderDataPage() {
 
                 UPLOAD_FIELDS.forEach((field) => {
                     const value = normalizedRow[field];
-                    if (field === 'release_date') {
+                    if (field === 'release_date' || field === 'crd') {
                         form[field] = toDateStringCell(value);
                     } else if (SIZE_KEYS.includes(field as SizeKey)) {
                         form[field] = toIntegerStringCell(value);
@@ -1478,6 +1493,41 @@ export default function OrderDataPage() {
         setDeleteTarget(null);
     };
 
+    const openDirectPoDialog = () => {
+        setDirectPoInput('');
+        setDirectPoError(null);
+        setDirectPoOpen(true);
+        handleCloseQuickActions();
+    };
+
+    const closeDirectPoDialog = () => {
+        if (saving) return;
+        setDirectPoOpen(false);
+        setDirectPoError(null);
+    };
+
+    const handleEditPoDirectly = () => {
+        const po = directPoInput.trim().toLowerCase();
+        if (!po) {
+            setDirectPoError('Enter a PO, FTY SAP, or GTN.');
+            return;
+        }
+
+        const matchingRow = rows.find((row) =>
+            String(row.fty_sap ?? '').trim().toLowerCase() === po
+            || String(row.gtn ?? '').trim().toLowerCase() === po
+        );
+
+        if (!matchingRow) {
+            setDirectPoError('No matching purchase order was found.');
+            return;
+        }
+
+        setDirectPoOpen(false);
+        setDirectPoError(null);
+        openEditDialog(matchingRow);
+    };
+
     return (
         <AppLayout>
             <Head>
@@ -1577,6 +1627,32 @@ export default function OrderDataPage() {
                             >
                                 Quick Actions
                             </Button>
+                            <Button
+                                variant="contained"
+                                startIcon={<AddIcon />}
+                                onClick={openAddDialog}
+                            >
+                                Add PO
+                            </Button>
+                            {selectedRow ? (
+                                <>
+                                    <Button
+                                        variant="outlined"
+                                        startIcon={<EditIcon />}
+                                        onClick={() => openEditDialog(selectedRow)}
+                                    >
+                                        Edit PO
+                                    </Button>
+                                    <Button
+                                        variant="outlined"
+                                        color="error"
+                                        startIcon={<DeleteForeverIcon />}
+                                        onClick={() => setDeleteTarget(selectedRow)}
+                                    >
+                                        Delete PO
+                                    </Button>
+                                </>
+                            ) : null}
                         </Box>
 
                         <Menu
@@ -1620,6 +1696,10 @@ export default function OrderDataPage() {
                             <MenuItem onClick={() => { handleOpenBulkChange('destination'); }}>
                                 <EditIcon fontSize="small" sx={{ mr: 1 }} />
                                 Bulk Change Destination
+                            </MenuItem>
+                            <MenuItem onClick={openDirectPoDialog}>
+                                <EditIcon fontSize="small" sx={{ mr: 1 }} />
+                                Edit PO Directly
                             </MenuItem>
                         </Menu>
 
@@ -1719,6 +1799,16 @@ export default function OrderDataPage() {
                                 type="date"
                                 value={form.release_date}
                                 onChange={handleFieldChange('release_date')}
+                                InputLabelProps={{ shrink: true }}
+                            />
+                        </Grid>
+                        <Grid item xs={12} sm={6} md={4}>
+                            <TextField
+                                fullWidth
+                                label="Customer Request Date"
+                                type="date"
+                                value={form.crd}
+                                onChange={handleFieldChange('crd')}
                                 InputLabelProps={{ shrink: true }}
                             />
                         </Grid>
@@ -2049,16 +2139,18 @@ export default function OrderDataPage() {
             </Dialog>
 
             <Dialog open={Boolean(deleteTarget)} onClose={() => { if (!deleting) setDeleteTarget(null); }}>
-                <DialogTitle>Delete Order Data Row</DialogTitle>
+                <DialogTitle>Delete PO Permanently</DialogTitle>
                 <DialogContent>
                     <DialogContentText>
-                        {`Delete row #${deleteTarget?.id ?? ''}? This action cannot be undone.`}
+                        Permanently delete row #{deleteTarget?.id ?? ''}
+                        {deleteTarget?.fty_sap ? ` (FTY SAP: ${deleteTarget.fty_sap})` : ''}
+                        {deleteTarget?.gtn ? ` / GTN: ${deleteTarget.gtn}` : ''}? This cannot be undone.
                     </DialogContentText>
                 </DialogContent>
                 <DialogActions>
                     <Button onClick={() => setDeleteTarget(null)} disabled={deleting}>Cancel</Button>
-                    <Button color="error" variant="contained" onClick={handleDeleteConfirm} disabled={deleting}>
-                        {deleting ? 'Deleting...' : 'Delete'}
+                    <Button color="error" variant="contained" startIcon={<DeleteForeverIcon />} onClick={handleDeleteConfirm} disabled={deleting}>
+                        {deleting ? 'Deleting Permanently...' : 'Delete Permanently'}
                     </Button>
                 </DialogActions>
             </Dialog>
@@ -2079,6 +2171,33 @@ export default function OrderDataPage() {
                     {snackbar.message}
                 </Alert>
             </Snackbar>
+
+            <Dialog open={directPoOpen} onClose={() => setDirectPoOpen(false)} fullWidth maxWidth="sm">
+                <DialogTitle>Direct PO Lookup</DialogTitle>
+                <DialogContent dividers>
+                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                        Enter the FTY SAP or GTN to open that purchase order for editing.
+                    </Typography>
+                    <TextField
+                        fullWidth
+                        label="PO / FTY SAP / GTN"
+                        value={directPoInput}
+                        onChange={(event) => { setDirectPoInput(event.target.value); }}
+                        error={Boolean(directPoError)}
+                        helperText={directPoError}
+                        autoFocus
+                        onKeyDown={(event) => {
+                            if (event.key === 'Enter') handleEditPoDirectly();
+                        }}
+                    />
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={closeDirectPoDialog}>Close</Button>
+                    <Button variant="contained" onClick={handleEditPoDirectly}>
+                        Edit PO
+                    </Button>
+                </DialogActions>
+            </Dialog>
         </AppLayout>
     );
 }
