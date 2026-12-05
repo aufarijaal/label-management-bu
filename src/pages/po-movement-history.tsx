@@ -22,6 +22,8 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import Grid from '@mui/material/Grid';
 import Alert from '@mui/material/Alert';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 
 import ClearIcon from '@mui/icons-material/Clear';
 import LoginIcon from '@mui/icons-material/Login';
@@ -34,6 +36,8 @@ import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import Inventory2Icon from '@mui/icons-material/Inventory2';
 import ListAltIcon from '@mui/icons-material/ListAlt';
 import PendingActionsIcon from '@mui/icons-material/PendingActions';
+import TableChartIcon from '@mui/icons-material/TableChart';
+import BarChartIcon from '@mui/icons-material/BarChart';
 
 import { HotTable, type HotTableRef } from '@handsontable/react-wrapper';
 import { registerAllModules } from 'handsontable/registry';
@@ -228,6 +232,45 @@ function toIsoDateOnly(value: string): string | null {
     return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
 }
 
+type OutboundMonthlyProgressRow = {
+    crd_month: string;
+    total_pos: number;
+    outbound_pos: number;
+    pending_pos: number;
+    outbound_percentage: number;
+};
+
+type ViewMode = 'table' | 'chart';
+
+function getCrdMonthParts(value: string): { year: number; month: number; label: string } {
+    const isoMatch = /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))/.exec(value);
+    const textMatch = /^([A-Za-z]+)\s+(\d{4})$/.exec(value);
+    let year = isoMatch ? Number(isoMatch[1]) : textMatch ? Number(textMatch[2]) : 0;
+    let month = isoMatch ? Number(isoMatch[2]) : 0;
+
+    if (textMatch && month === 0) {
+        const parsed = new Date(`${textMatch[1]} 1, ${textMatch[2]}`);
+        if (!Number.isNaN(parsed.getTime())) month = parsed.getMonth() + 1;
+    }
+
+    if (!year || !month) {
+        const parsed = new Date(value);
+        if (!Number.isNaN(parsed.getTime())) {
+            year = parsed.getUTCFullYear();
+            month = parsed.getUTCMonth() + 1;
+        }
+    }
+
+    const date = new Date(year || 1970, (month || 1) - 1, 1);
+    return {
+        year: year || 1970,
+        month: month || 1,
+        label: year && month
+            ? date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+            : value,
+    };
+}
+
 export default function PoMovementHistoryPage() {
     const router = useRouter();
     const { mode } = useColorMode();
@@ -235,6 +278,10 @@ export default function PoMovementHistoryPage() {
     const [rows, setRows] = React.useState<MovementRow[]>([]);
     const [loading, setLoading] = React.useState(true);
     const [error, setError] = React.useState<string | null>(null);
+    const [viewMode, setViewMode] = React.useState<ViewMode>('table');
+    const [monthlyProgress, setMonthlyProgress] = React.useState<OutboundMonthlyProgressRow[]>([]);
+    const [monthlyLoading, setMonthlyLoading] = React.useState(true);
+    const [monthlyError, setMonthlyError] = React.useState<string | null>(null);
 
     const [searchInput, setSearchInput] = React.useState('');
     const [search, setSearch] = React.useState('');
@@ -349,11 +396,57 @@ export default function PoMovementHistoryPage() {
     }, [search, dateFrom, dateTo, multiPoList]);
 
     React.useEffect(() => {
-        fetchRows();
-    }, [fetchRows]);
+        if (viewMode === 'table') fetchRows();
+    }, [fetchRows, viewMode]);
+
+    const fetchMonthlyProgress = React.useCallback(async (force = false) => {
+        if (force) setMonthlyLoading(true);
+        setMonthlyError(null);
+
+        try {
+            const BATCH_SIZE = 1000;
+            const allRows: OutboundMonthlyProgressRow[] = [];
+            let from = 0;
+
+            for (;;) {
+                const { data, error: err } = await supabase
+                    .from('outbound_monthly_progress')
+                    .select('crd_month, total_pos, outbound_pos, pending_pos, outbound_percentage')
+                    .range(from, from + BATCH_SIZE - 1);
+                if (err) throw new Error(err.message);
+
+                const batch = (data ?? []) as OutboundMonthlyProgressRow[];
+                allRows.push(...batch);
+                if (batch.length < BATCH_SIZE) break;
+                from += BATCH_SIZE;
+            }
+
+            allRows.sort((a, b) => {
+                const aMonth = getCrdMonthParts(String(a.crd_month));
+                const bMonth = getCrdMonthParts(String(b.crd_month));
+                return (aMonth.year - bMonth.year) || (aMonth.month - bMonth.month);
+            });
+
+            setMonthlyProgress(allRows);
+        } catch (err) {
+            console.error('Failed to load outbound monthly progress:', err);
+            setMonthlyError(err instanceof Error ? err.message : 'Unknown error');
+            setMonthlyProgress([]);
+        } finally {
+            setMonthlyLoading(false);
+        }
+    }, []);
+
+    React.useEffect(() => {
+        fetchMonthlyProgress();
+    }, [fetchMonthlyProgress]);
 
     function handleRefresh() {
-        fetchRows(true);
+        if (viewMode === 'table') {
+            fetchRows(true);
+        } else {
+            fetchMonthlyProgress(true);
+        }
     }
 
     function clearDateRange() {
@@ -448,7 +541,40 @@ export default function PoMovementHistoryPage() {
                     </Button>
                 </Box>
 
-                {/* Filters */}
+                {/* View toggle */}
+                <Card elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 3, mb: 2 }}>
+                    <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <ToggleButtonGroup
+                            value={viewMode}
+                            exclusive
+                            onChange={(_, newView) => {
+                                if (newView !== null) setViewMode(newView);
+                            }}
+                            size="small"
+                            sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1 }}
+                        >
+                            <ToggleButton value="table" sx={{ textTransform: 'none' }}>
+                                <ListAltIcon fontSize="small" />
+                                &nbsp; Table View
+                            </ToggleButton>
+                            <ToggleButton value="chart" sx={{ textTransform: 'none' }}>
+                                <BarChartIcon fontSize="small" />
+                                &nbsp; Chart View
+                            </ToggleButton>
+                        </ToggleButtonGroup>
+                        <Tooltip title="Refresh">
+                            <IconButton
+                                onClick={handleRefresh}
+                                disabled={viewMode === 'table' ? loading : monthlyLoading}
+                            >
+                                <RefreshIcon />
+                            </IconButton>
+                        </Tooltip>
+                    </CardContent>
+                </Card>
+
+                {/* Filters (Table View only) */}
+                {viewMode === 'table' ? (
                 <Card elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 3, mb: 2 }}>
                     <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
                         <TextField
@@ -547,43 +673,150 @@ export default function PoMovementHistoryPage() {
                         </Button>
                     </CardContent>
                 </Card>
+                ) : null}
 
-                {/* Table */}
-                <Box sx={{ position: 'relative', mb: 4, width: '100%', minWidth: 0 }}>
-                    {loading && (
-                        <Box
-                            sx={{
-                                position: 'absolute',
-                                top: 0,
-                                left: 0,
-                                right: 0,
-                                bottom: 0,
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                bgcolor: 'background.paper',
-                                zIndex: 1,
-                            }}
-                        >
-                            <CircularProgress />
-                        </Box>
-                    )}
-                    <HotTable
-                        ref={hotRef}
-                        data={tableData}
-                        colHeaders={HOT_HEADERS}
-                        columns={hotColumns}
-                        rowHeights={40}
-                        width="100%"
-                        height="calc(100vh - 400px)"
-                        stretchH="all"
-                        licenseKey="non-commercial-and-evaluation"
-                        theme={htTheme}
-                    />
-                </Box>
+                {/* Table view */}
+                {viewMode === 'table' ? (
+                    <Box sx={{ position: 'relative', mb: 4, width: '100%', minWidth: 0 }}>
+                        {loading && (
+                            <Box
+                                sx={{
+                                    position: 'absolute',
+                                    top: 0,
+                                    left: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    bgcolor: 'background.paper',
+                                    zIndex: 1,
+                                }}
+                            >
+                                <CircularProgress />
+                            </Box>
+                        )}
+                        <HotTable
+                            ref={hotRef}
+                            data={tableData}
+                            colHeaders={HOT_HEADERS}
+                            columns={hotColumns}
+                            rowHeights={40}
+                            width="100%"
+                            height="calc(100vh - 400px)"
+                            stretchH="all"
+                            licenseKey="non-commercial-and-evaluation"
+                            theme={htTheme}
+                        />
+                    </Box>
+                ) : (
+                    // Chart view
+                    <Box sx={{ mb: 4 }}>
+                        {monthlyLoading ? (
+                            <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 220 }}>
+                                <CircularProgress />
+                            </Box>
+                        ) : monthlyError ? (
+                            <Alert severity="error" onClose={() => setMonthlyError(null)}>
+                                {monthlyError}
+                            </Alert>
+                        ) : monthlyProgress.length === 0 ? (
+                            <Alert severity="info">No outbound monthly progress data available.</Alert>
+                        ) : (
+                            <Grid container spacing={1.5}>
+                                {monthlyProgress.map((month) => {
+                                    const monthParts = getCrdMonthParts(String(month.crd_month));
+                                    const percentage = Math.max(0, Math.min(100, Number(month.outbound_percentage) || 0));
+                                    const totalPos = Number(month.total_pos) || 0;
+                                    const outboundPos = Number(month.outbound_pos) || 0;
+                                    const pendingPos = Number(month.pending_pos) || 0;
+
+                                    return (
+                                        <Grid item xs={12} sm={6} md={4} lg={3} xl={2.4} key={month.crd_month}>
+                                            <Card
+                                                variant="outlined"
+                                                sx={{
+                                                    borderRadius: 2.5,
+                                                    height: '100%',
+                                                    minHeight: 168,
+                                                    bgcolor: 'background.paper',
+                                                    boxShadow: mode === 'dark'
+                                                        ? '0 4px 16px rgba(0,0,0,0.18)'
+                                                        : '0 3px 14px rgba(31,31,31,0.06)',
+                                                    transition: 'transform 160ms ease, box-shadow 160ms ease',
+                                                    '&:hover': {
+                                                        transform: 'translateY(-2px)',
+                                                        boxShadow: mode === 'dark'
+                                                            ? '0 8px 22px rgba(0,0,0,0.24)'
+                                                            : '0 7px 18px rgba(31,31,31,0.10)',
+                                                    },
+                                                }}
+                                            >
+                                                <CardContent sx={{ p: 1.75, '&:last-child': { pb: 1.75 } }}>
+                                                    <Typography variant="subtitle2" fontWeight={700} noWrap sx={{ mb: 0.75, letterSpacing: '0.01em' }}>
+                                                        {monthParts.label}
+                                                    </Typography>
+
+                                                    <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1, mb: 1.25 }}>
+                                                        <Typography
+                                                            component="span"
+                                                            sx={{ fontSize: '2rem', lineHeight: 1, fontWeight: 800, letterSpacing: '-0.04em' }}
+                                                        >
+                                                            {Math.round(percentage)}%
+                                                        </Typography>
+                                                        <Box sx={{ textAlign: 'right' }}>
+                                                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.2 }}>
+                                                                Outbound POs
+                                                            </Typography>
+                                                            <Typography variant="subtitle1" fontWeight={800} lineHeight={1.35}>
+                                                                {outboundPos} / {totalPos}
+                                                            </Typography>
+                                                        </Box>
+                                                    </Box>
+
+                                                    <Box>
+                                                        <Box
+                                                            role="progressbar"
+                                                            aria-label={`${monthParts.label} outbound completion`}
+                                                            aria-valuemin={0}
+                                                            aria-valuemax={100}
+                                                            aria-valuenow={Math.round(percentage)}
+                                                            sx={{
+                                                                height: 12,
+                                                                width: '100%',
+                                                                overflow: 'hidden',
+                                                                borderRadius: 999,
+                                                                bgcolor: mode === 'dark' ? 'rgba(255,255,255,0.10)' : 'rgba(31,31,31,0.09)',
+                                                                border: '1px solid',
+                                                                borderColor: mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(31,31,31,0.06)',
+                                                            }}
+                                                        >
+                                                            <Box sx={{
+                                                                height: '100%',
+                                                                width: `${percentage}%`,
+                                                                minWidth: percentage > 0 ? 4 : 0,
+                                                                borderRadius: 999,
+                                                                bgcolor: HT_ACCENT_GREEN,
+                                                                transition: 'width 300ms ease',
+                                                            }} />
+                                                        </Box>
+                                                        <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 0.65 }}>
+                                                            <Typography variant="caption" color="text.secondary">Outbound</Typography>
+                                                            <Typography variant="caption" color="text.secondary">{pendingPos} pending</Typography>
+                                                        </Box>
+                                                    </Box>
+                                                </CardContent>
+                                            </Card>
+                                        </Grid>
+                                    );
+                                })}
+                            </Grid>
+                        )}
+                    </Box>
+                )}
 
                 {/* Error alert */}
-                {error ? (
+                {viewMode === 'table' && error ? (
                     <Alert severity="error" onClose={() => setError(null)} sx={{ mb: 2 }}>
                         {error}
                     </Alert>
