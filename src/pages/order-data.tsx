@@ -1763,6 +1763,7 @@ export default function OrderDataPage() {
                                     columnSorting
                                     dropdownMenu
                                     filters
+                                    fillHandle={false}
                                     hiddenColumns={{ columns: hiddenColumnIndexes, indicators: false }}
                                     navigableHeaders
                                     licenseKey="non-commercial-and-evaluation"
@@ -1913,6 +1914,7 @@ export default function OrderDataPage() {
                                     filters
                                     dropdownMenu
                                     licenseKey="non-commercial-and-evaluation"
+                                    fillHandle={false}
                                 />
                             </Box>
                         </>

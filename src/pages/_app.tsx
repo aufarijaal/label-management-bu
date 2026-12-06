@@ -5,24 +5,21 @@ import { AuthProvider } from '../context/AuthContext';
 import { ColorModeProvider, ColorModeContext } from '../context/ColorModeContext';
 
 function ThemedApp({ Component, pageProps }: any) {
-    const { mode } = React.useContext(ColorModeContext);
+    const { mode, accentColor } = React.useContext(ColorModeContext);
     const theme = React.useMemo(
         () =>
             createTheme({
                 palette: {
                     mode,
                     primary: {
-                        main: '#188038', // Google Sheets-style green
-                        light: '#34A853', // Brighter green
-                        dark: '#0D652D', // Dark green
-                        contrastText: '#ffffff'
+                        main: accentColor
                     }
                 },
                 typography: {
                     fontFamily: '"Google Sans", "Google Sans Display", sans-serif'
                 }
             }),
-        [mode]
+        [mode, accentColor]
     );
 
     return (

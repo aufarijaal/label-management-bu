@@ -737,9 +737,26 @@ export default function PoMovementPage() {
             </Dialog>
 
             {/* PO details popup */}
-            <Dialog open={detailsOpen} onClose={closePoDetails} maxWidth="sm" fullWidth>
-                <DialogTitle>PO Details — {detailsItem ? formatPo(detailsItem) : ''}</DialogTitle>
-                <DialogContent dividers>
+            <Dialog
+                open={detailsOpen}
+                onClose={closePoDetails}
+                maxWidth={false}
+                fullWidth
+                PaperProps={{
+                    sx: {
+                        width: 'calc(100vw - 32px)',
+                        maxWidth: 480,
+                        maxHeight: 'calc(100% - 32px)',
+                        m: 2,
+                        borderRadius: 2,
+                        overflow: 'hidden'
+                    }
+                }}
+            >
+                <DialogTitle sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider', fontWeight: 700 }}>
+                    PO Details — {detailsItem ? formatPo(detailsItem) : ''}
+                </DialogTitle>
+                <DialogContent dividers sx={{ p: { xs: 1.5, sm: 2 }, overflowY: 'auto' }}>
                     {detailsLoading ? (
                         <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}>
                             <CircularProgress size={24} />
@@ -747,45 +764,105 @@ export default function PoMovementPage() {
                     ) : detailsError ? (
                         <Alert severity="error">{detailsError}</Alert>
                     ) : firstDetailRow ? (
-                        <Stack spacing={2}>
-                            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
-                                {([
-                                    ['Article', detailValue('art')],
-                                    ['Model name', detailValue('model_name')],
-                                    ['Country', detailValue('destination')],
-                                    ['GTN', detailValue('gtn')],
-                                    ['Old GTN', detailValue('old_gtn')],
-                                    ['Old SAP', detailValue('old_sap')],
-                                    ['CRD', detailValue('crd')],
-                                    ['Qty total', detailQtyTotal],
-                                    ['How many sizes', detailSizes.length]
-                                ] as [string, React.ReactNode][]).map(([label, value]) => (
-                                    <React.Fragment key={label}>
-                                        <Typography variant="body2" color="text.secondary">
-                                            {label}
-                                        </Typography>
-                                        <Typography variant="subtitle1" fontWeight={500}>
-                                            {value}
-                                        </Typography>
-                                    </React.Fragment>
-                                ))}
-                            </Box>
-                            <Divider sx={{ borderColor: theme.palette.divider }} />
-                            <Box>
-                                <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
-                                    Sizes and quantities
-                                </Typography>
-                                {detailSizes.length ? (
-                                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                                        {detailSizes.map((size) => (
-                                            <Chip key={size.label} label={`${size.label}: ${size.qty}`} variant="outlined" sx={{ borderColor: theme.palette.divider }} />
-                                        ))}
-                                    </Box>
-                                ) : (
-                                    <Typography variant="body2" color="text.secondary">
-                                        No size quantities found.
+                        <Stack spacing={1.5} sx={{ width: '100%', maxWidth: 480, mx: 'auto' }}>
+                            <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1.5, overflow: 'hidden', bgcolor: 'background.paper' }}>
+                                <Box sx={{ px: 1.5, py: 1, bgcolor: '#17324d', color: '#fff' }}>
+                                    <Typography variant="subtitle1" fontWeight={600}>{detailValue('model_name')}</Typography>
+                                </Box>
+                                <Box sx={{ px: 1.5, py: 0.75 }}>
+                                    <Typography variant="h4" fontWeight={700} sx={{ color: theme.palette.mode === 'dark' ? '#d9eaff' : '#17324d', lineHeight: 1.15, overflowWrap: 'anywhere' }}>
+                                        {detailValue('fty_sap')}
                                     </Typography>
-                                )}
+                                </Box>
+                                <Box sx={{ px: 1.5, py: 0.65, borderTop: '1px solid', borderColor: 'divider' }}>
+                                    <Typography variant="subtitle1" color="text.secondary">{detailValue('gtn')}</Typography>
+                                </Box>
+                            </Box>
+
+                            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.25 }}>
+                                <Stack spacing={1}>
+                                    <Box sx={{ p: 1.25, bgcolor: theme.palette.mode === 'dark' ? alpha('#90caf9', 0.12) : '#eaf3fb', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+                                        <Typography variant="caption" color="text.secondary">Destination</Typography>
+                                        <Typography fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>{detailValue('destination')}</Typography>
+                                    </Box>
+                                    <Box sx={{ p: 1.25, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+                                        <Typography variant="caption" color="text.secondary">Article</Typography>
+                                        <Typography fontWeight={700}>{detailValue('art')}</Typography>
+                                    </Box>
+                                </Stack>
+                                <Box sx={{
+                                    minHeight: 168,
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    border: '1px solid',
+                                    borderColor: 'divider',
+                                    borderRadius: 1,
+                                    overflow: 'hidden',
+                                    bgcolor: theme.palette.mode === 'dark' ? alpha('#90caf9', 0.1) : '#f5faff'
+                                }}>
+                                    <Typography variant="h4" fontWeight={700} sx={{ mt: 0.5, lineHeight: 1.1 }}>
+                                        {detailQtyTotal.toLocaleString()}
+                                    </Typography>
+                                    <Typography variant="body2" color="text.secondary" fontWeight={600} sx={{ mt: 0.25 }}>
+                                        prs
+                                    </Typography>
+                                </Box>
+                            </Box>
+
+                            <Box>
+                                <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 0.75 }}>
+                                    <Typography variant="subtitle2" fontWeight={700} sx={{ color: theme.palette.mode === 'dark' ? '#d9eaff' : '#17324d' }}>
+                                        Size Run
+                                    </Typography>
+                                    <Typography variant="caption" color="text.secondary">{detailSizes.length} sizes</Typography>
+                                </Stack>
+                                <Box sx={{
+                                    display: 'grid',
+                                    gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
+                                    gap: 0.75,
+                                    '@media (max-width: 359px)': { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }
+                                }}>
+                                    {detailSizes.map((size, index) => (
+                                        <Box key={size.label} sx={{
+                                            minWidth: 0,
+                                            minHeight: 58,
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            border: '1px solid',
+                                            borderColor: 'divider',
+                                            borderRadius: 1,
+                                            bgcolor: index % 2 === 0
+                                                ? theme.palette.mode === 'dark' ? alpha('#90caf9', 0.14) : '#eaf3fb'
+                                                : 'background.paper'
+                                        }}>
+                                            <Typography variant="caption" fontWeight={600} sx={{ color: theme.palette.mode === 'dark' ? '#d9eaff' : '#17324d' }}>
+                                                {size.label}
+                                            </Typography>
+                                            <Typography variant="body2" fontWeight={700}>
+                                                {size.qty}
+                                            </Typography>
+                                        </Box>
+                                    ))}
+                                </Box>
+                            </Box>
+
+                            <Box sx={{ p: 1.25, bgcolor: theme.palette.mode === 'dark' ? alpha('#90caf9', 0.08) : '#f5faff', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+                                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(3, minmax(0, 1fr))' }, gap: 1 }}>
+                                    {([
+                                        ['Old GTN', detailValue('old_gtn')],
+                                        ['PODD', detailValue('podd')],
+                                        ['CRD', detailValue('crd')]
+                                    ] as [string, string][]).map(([label, value]) => (
+                                        <Box key={label} sx={{ minWidth: 0 }}>
+                                            <Typography variant="caption" color="text.secondary">{label}</Typography>
+                                            <Typography variant="body2" fontWeight={600} sx={{ overflowWrap: 'anywhere' }}>{value}</Typography>
+                                        </Box>
+                                    ))}
+                                </Box>
                             </Box>
                         </Stack>
                     ) : null}

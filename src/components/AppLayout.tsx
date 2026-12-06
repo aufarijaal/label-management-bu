@@ -24,6 +24,7 @@ import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import GroupIcon from '@mui/icons-material/Group';
 import Inventory2Icon from '@mui/icons-material/Inventory2';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
+import InputIcon from '@mui/icons-material/Input';
 import Brightness4Icon from '@mui/icons-material/Brightness4';
 import Brightness7Icon from '@mui/icons-material/Brightness7';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
@@ -42,7 +43,8 @@ const navItems = [
     { label: 'Purchase Orders', icon: <Inventory2Icon />, href: '/order-data' },
     { label: 'PO Movement', icon: <SwapHorizIcon />, href: '/po-movement-history' },
     { label: 'Departments', icon: <GroupIcon />, href: '/departments' },
-    { label: 'Input Types', icon: <SettingsIcon />, href: '/input-types' },
+    { label: 'Input Types', icon: <InputIcon />, href: '/input-types' },
+    { label: 'Settings', icon: <SettingsIcon />, href: '/settings' },
     { label: 'Database Usage', icon: <StorageIcon />, href: '/database-usage' },
 ];
 
