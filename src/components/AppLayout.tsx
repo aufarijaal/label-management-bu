@@ -27,6 +27,7 @@ import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import Brightness4Icon from '@mui/icons-material/Brightness4';
 import Brightness7Icon from '@mui/icons-material/Brightness7';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import StorageIcon from '@mui/icons-material/Storage';
 import { useAuth } from '../context/AuthContext';
 import { useColorMode } from '../context/ColorModeContext';
 import { Button } from '@mui/material';
@@ -42,6 +43,7 @@ const navItems = [
     { label: 'PO Movement', icon: <SwapHorizIcon />, href: '/po-movement-history' },
     { label: 'Departments', icon: <GroupIcon />, href: '/departments' },
     { label: 'Input Types', icon: <SettingsIcon />, href: '/input-types' },
+    { label: 'Database Usage', icon: <StorageIcon />, href: '/database-usage' },
 ];
 
 interface AppLayoutProps {

@@ -203,6 +203,68 @@ function getTodayDateString(): string {
     return `${year}-${month}-${day}`;
 }
 
+function getLocalDateString(date: Date): string {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+type DatePreset =
+    | 'today'
+    | 'yesterday'
+    | 'this-week'
+    | 'this-month'
+    | 'last-month'
+    | 'last-three-months'
+    | 'this-year'
+    | 'custom';
+
+function getDatePresetRange(preset: Exclude<DatePreset, 'custom'>): { from: string; to: string } {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (preset === 'today') {
+        const value = getLocalDateString(today);
+        return { from: value, to: value };
+    }
+
+    if (preset === 'yesterday') {
+        const yesterday = new Date(today);
+        yesterday.setDate(yesterday.getDate() - 1);
+        const value = getLocalDateString(yesterday);
+        return { from: value, to: value };
+    }
+
+    if (preset === 'this-week') {
+        const from = new Date(today);
+        const day = from.getDay();
+        const daysSinceMonday = day === 0 ? 6 : day - 1;
+        from.setDate(from.getDate() - daysSinceMonday);
+        return { from: getLocalDateString(from), to: getLocalDateString(today) };
+    }
+
+    if (preset === 'this-month') {
+        const from = new Date(today.getFullYear(), today.getMonth(), 1);
+        return { from: getLocalDateString(from), to: getLocalDateString(today) };
+    }
+
+    if (preset === 'last-month') {
+        const from = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+        const to = new Date(today.getFullYear(), today.getMonth(), 0);
+        return { from: getLocalDateString(from), to: getLocalDateString(to) };
+    }
+
+    if (preset === 'last-three-months') {
+        const from = new Date(today);
+        from.setMonth(from.getMonth() - 3);
+        return { from: getLocalDateString(from), to: getLocalDateString(today) };
+    }
+
+    const from = new Date(today.getFullYear(), 0, 1);
+    return { from: getLocalDateString(from), to: getLocalDateString(today) };
+}
+
 type PersistedFilters = {
     search: string;
     dateFrom: string;
@@ -397,6 +459,7 @@ export default function AveryNotesPage() {
     const [search, setSearch] = React.useState(initialFilters.search);
     const [dateFrom, setDateFrom] = React.useState(initialFilters.dateFrom);
     const [dateTo, setDateTo] = React.useState(initialFilters.dateTo);
+    const [datePreset, setDatePreset] = React.useState<DatePreset>('today');
     const [multiPoOpen, setMultiPoOpen] = React.useState(false);
     const [multiPoList, setMultiPoList] = React.useState<string[]>(initialFilters.multiPoList);
     const [multiPoText, setMultiPoText] = React.useState(initialFilters.multiPoList.join('\n'));
@@ -513,7 +576,7 @@ export default function AveryNotesPage() {
     React.useEffect(() => {
         if (!user) return;
         fetchData(dateFrom, dateTo);
-    }, [user]);
+    }, [user, dateFrom, dateTo, fetchData]);
 
     const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         setSearch(e.target.value);
@@ -593,6 +656,7 @@ export default function AveryNotesPage() {
     const handleClearFilters = React.useCallback(() => {
         const defaults = getDefaultFilters();
         setSearch(defaults.search);
+        setDatePreset('custom');
         setDateFrom('');
         setDateTo('');
         setDeptFilter(defaults.deptFilter);
@@ -603,6 +667,19 @@ export default function AveryNotesPage() {
         setMultiPoNotFound([]);
         setRowsPerPage(defaults.rowsPerPage);
         setPage(0);
+    }, []);
+
+    const applyDatePreset = React.useCallback((preset: Exclude<DatePreset, 'custom'>) => {
+        const range = getDatePresetRange(preset);
+        setDatePreset(preset);
+        setDateFrom(range.from);
+        setDateTo(range.to);
+    }, []);
+
+    const clearDateRange = React.useCallback(() => {
+        setDatePreset('custom');
+        setDateFrom('');
+        setDateTo('');
     }, []);
 
     const activeFilterCount = React.useMemo(() => {
@@ -1195,12 +1272,34 @@ export default function AveryNotesPage() {
                                         <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
                                             Created At
                                         </Typography>
+                                        {([
+                                            ['today', 'Today'],
+                                            ['yesterday', 'Yesterday'],
+                                            ['this-week', 'This Week'],
+                                            ['this-month', 'This Month'],
+                                            ['last-month', 'Last Month'],
+                                            ['last-three-months', 'Last 3 Months'],
+                                            ['this-year', 'This Year'],
+                                        ] as [Exclude<DatePreset, 'custom'>, string][]).map(([preset, label]) => (
+                                            <Button
+                                                key={preset}
+                                                size="small"
+                                                variant={datePreset === preset ? 'contained' : 'outlined'}
+                                                onClick={() => applyDatePreset(preset)}
+                                                sx={{ textTransform: 'none', minWidth: 'auto' }}
+                                            >
+                                                {label}
+                                            </Button>
+                                        ))}
                                         <TextField
                                             size="small"
                                             label="From"
                                             type="date"
                                             value={dateFrom}
-                                            onChange={(e) => setDateFrom(e.target.value)}
+                                            onChange={(e) => {
+                                                setDatePreset('custom');
+                                                setDateFrom(e.target.value);
+                                            }}
                                             InputLabelProps={{ shrink: true }}
                                             sx={{ width: 146 }}
                                         />
@@ -1209,13 +1308,16 @@ export default function AveryNotesPage() {
                                             label="To"
                                             type="date"
                                             value={dateTo}
-                                            onChange={(e) => setDateTo(e.target.value)}
+                                            onChange={(e) => {
+                                                setDatePreset('custom');
+                                                setDateTo(e.target.value);
+                                            }}
                                             InputLabelProps={{ shrink: true }}
                                             sx={{ width: 146 }}
                                         />
                                         {(dateFrom || dateTo) && (
                                             <Tooltip title="Clear Created At range">
-                                                <IconButton size="small" onClick={() => { setDateFrom(''); setDateTo(''); }}>
+                                                <IconButton size="small" onClick={clearDateRange}>
                                                     <ClearIcon fontSize="small" />
                                                 </IconButton>
                                             </Tooltip>
@@ -1474,6 +1576,7 @@ export default function AveryNotesPage() {
                                         height={620}
                                         readOnly={false}
                                         readOnlyCellClassName=""
+                                        fillHandle={false}
                                         afterChange={(changes, source) => {
                                             if (!changes || source === 'loadData') return;
                                             void handleCellChanges(changes as [number, string | number, unknown, unknown][]);

@@ -559,7 +559,7 @@ export default function PoMovementHistoryPage() {
                             </ToggleButton>
                             <ToggleButton value="chart" sx={{ textTransform: 'none' }}>
                                 <BarChartIcon fontSize="small" />
-                                &nbsp; Chart View
+                                &nbsp; Completion View
                             </ToggleButton>
                         </ToggleButtonGroup>
                         <Tooltip title="Refresh">
