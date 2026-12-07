@@ -517,7 +517,7 @@ export default function PoMovementHistoryPage() {
     return (
         <AppLayout>
             <Head>
-                <title>PO Movement — LabelManager</title>
+                <title>PO Movement — Biyu</title>
                 <meta name="viewport" content="width=device-width, initial-scale=1" />
             </Head>
             <Container maxWidth="xl" sx={{ py: 4, px: { xs: 2, md: 4 }, flex: 1 }}>

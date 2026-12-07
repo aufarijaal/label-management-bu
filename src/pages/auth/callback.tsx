@@ -47,7 +47,7 @@ export default function AuthCallback() {
         return (
             <>
                 <Head>
-                    <title>Auth Error — LabelManager</title>
+                    <title>Auth Error — Biyu</title>
                 </Head>
                 <Box
                     sx={{
@@ -76,7 +76,7 @@ export default function AuthCallback() {
     return (
         <>
             <Head>
-                <title>Signing in... — LabelManager</title>
+                <title>Signing in... — Biyu</title>
             </Head>
             <Box
                 sx={{

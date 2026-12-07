@@ -1531,7 +1531,7 @@ export default function OrderDataPage() {
     return (
         <AppLayout>
             <Head>
-                <title>Purchase Order Data - LabelManager</title>
+                <title>Purchase Order Data - Biyu</title>
                 <meta name="viewport" content="width=device-width, initial-scale=1" />
             </Head>
 

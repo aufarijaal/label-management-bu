@@ -18,7 +18,7 @@ export default function SettingsPage() {
     return (
         <AppLayout>
             <Head>
-                <title>Settings — LabelManager</title>
+                <title>Settings — Biyu</title>
                 <meta name="viewport" content="width=device-width, initial-scale=1" />
             </Head>
 

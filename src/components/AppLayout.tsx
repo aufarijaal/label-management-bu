@@ -33,6 +33,7 @@ import { useAuth } from '../context/AuthContext';
 import { useColorMode } from '../context/ColorModeContext';
 import { Button } from '@mui/material';
 import SidebarDiskUsageIndicator from './SidebarDiskUsageIndicator';
+import DatabaseUsageStatusBar from './DatabaseUsageStatusBar';
 
 const DRAWER_WIDTH = 240;
 const DRAWER_WIDTH_COLLAPSED = 64;
@@ -92,7 +93,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
                 sx={{
                     px: collapsed ? 0 : 3,
                     justifyContent: collapsed ? 'center' : 'flex-start',
-                    minHeight: { xs: 56, sm: 64 }
+                    minHeight: 48
                 }}
             >
                 {!collapsed && (
@@ -101,7 +102,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
                         sx={{ textTransform: 'none', gap: 1, px: 0, color: 'primary.main', fontWeight: 600, fontSize: 18, textWrap: 'nowrap' }}
                     >
                         <LabelIcon sx={{ color: 'primary.main', flexShrink: 0 }} />
-                        Label Management
+                        Biyu
                     </Button>
                 )}
             </Toolbar>
@@ -188,6 +189,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
                     display: 'flex',
                     flexDirection: 'column',
                     minWidth: 0,
+                    pb: '24px',
                     bgcolor: 'background.default'
                 }}
             >
@@ -202,7 +204,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
                         bgcolor: 'background.paper'
                     }}
                 >
-                    <Toolbar sx={{ gap: 1 }}>
+                    <Toolbar sx={{ gap: 1, minHeight: 48 }}>
                         {/* Sidebar toggle — desktop */}
                         <IconButton
                             edge="start"
@@ -253,6 +255,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
                 </AppBar>
 
                 {children}
+                <DatabaseUsageStatusBar />
             </Box>
         </Box>
     );

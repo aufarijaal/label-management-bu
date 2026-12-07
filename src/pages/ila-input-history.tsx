@@ -1149,7 +1149,7 @@ export default function AveryNotesPage() {
     return (
         <AppLayout>
             <Head>
-                <title>ILA Input History — LabelManager</title>
+                <title>ILA Input History — Biyu</title>
                 <meta name="viewport" content="width=device-width, initial-scale=1" />
             </Head>
 

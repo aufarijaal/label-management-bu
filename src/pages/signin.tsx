@@ -73,7 +73,7 @@ export default function SignInPage() {
     return (
         <>
             <Head>
-                <title>Sign In — LabelManager</title>
+                <title>Sign In — Biyu</title>
                 <meta name="viewport" content="width=device-width, initial-scale=1" />
             </Head>
 
@@ -92,7 +92,7 @@ export default function SignInPage() {
                 <Box sx={{ display: 'flex', alignItems: 'center', mb: 4 }}>
                     <LabelIcon sx={{ fontSize: 36, color: 'primary.main', mr: 1 }} />
                     <Typography variant="h5" fontWeight={700} color="primary.main">
-                        LabelManager
+                        Biyu
                     </Typography>
                 </Box>
 

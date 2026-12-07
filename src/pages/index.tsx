@@ -72,7 +72,7 @@ export default function HomePage() {
     return (
         <>
             <Head>
-                <title>Label Manager</title>
+                <title>Biyu</title>
                 <meta name="viewport" content="width=device-width, initial-scale=1" />
             </Head>
 
@@ -89,7 +89,7 @@ export default function HomePage() {
                         <Stack direction="row" spacing={2} alignItems="center" justifyContent="center" sx={{ mb: 5 }}>
                             <LabelIcon sx={{ fontSize: { xs: 40, md: 56 }, color: '#fff' }} />
                             <Typography component="h1" variant="h2" fontWeight={700} sx={{ color: '#fff' }}>
-                                Label Management
+                                Biyu
                             </Typography>
                         </Stack>
 

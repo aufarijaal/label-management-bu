@@ -164,7 +164,7 @@ export default function DepartmentsPage() {
     return (
         <AppLayout>
             <Head>
-                <title>Departments — LabelManager</title>
+                <title>Departments — Biyu</title>
                 <meta name="viewport" content="width=device-width, initial-scale=1" />
             </Head>
 
