@@ -1232,28 +1232,33 @@ export default function AveryNotesPage() {
                 <Card elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 3 }}>
                     <CardContent sx={{ p: 3 }}>
                         {/* Filter toolbar */}
-                        <Box sx={{ mb: 2, display: 'flex', flexWrap: 'wrap', gap: 1.25, alignItems: 'stretch' }}>
+                        <Box sx={{ mb: 2, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
                             <Box
                                 sx={{
-                                    flex: '1 1 760px',
-                                    minWidth: 300,
                                     border: '1px solid',
                                     borderColor: hasActiveFilters ? 'primary.main' : 'divider',
                                     borderRadius: 2,
-                                    px: 1.25,
-                                    py: 1,
+                                    px: 1.5,
+                                    py: 1.25,
                                     bgcolor: hasActiveFilters ? 'action.selected' : 'background.default',
                                 }}
                             >
-                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                                    <Typography variant="caption" sx={{ color: 'text.secondary', letterSpacing: 0.2 }}>
-                                        FILTERS
+                                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 1.25 }}>
+                                    <Typography variant="subtitle2" sx={{ color: 'text.secondary' }}>
+                                        Filters
                                     </Typography>
                                     {hasActiveFilters && (
                                         <Chip size="small" color="primary" variant="outlined" label={`${activeFilterCount} active`} />
                                     )}
                                 </Box>
-                                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
+                                <Box
+                                    sx={{
+                                        display: 'grid',
+                                        gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                                        gap: 1.25,
+                                        alignItems: 'center',
+                                    }}
+                                >
                                     <TextField
                                         size="small"
                                         placeholder="Search by PO No, remark, seq..."
@@ -1266,31 +1271,46 @@ export default function AveryNotesPage() {
                                                 </InputAdornment>
                                             )
                                         }}
-                                        sx={{ width: { xs: '100%', sm: 250 } }}
+                                        sx={{ gridColumn: { xs: '1 / -1', md: 'span 2' } }}
                                     />
-                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-                                        <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-                                            Created At
-                                        </Typography>
-                                        {([
-                                            ['today', 'Today'],
-                                            ['yesterday', 'Yesterday'],
-                                            ['this-week', 'This Week'],
-                                            ['this-month', 'This Month'],
-                                            ['last-month', 'Last Month'],
-                                            ['last-three-months', 'Last 3 Months'],
-                                            ['this-year', 'This Year'],
-                                        ] as [Exclude<DatePreset, 'custom'>, string][]).map(([preset, label]) => (
-                                            <Button
-                                                key={preset}
-                                                size="small"
-                                                variant={datePreset === preset ? 'contained' : 'outlined'}
-                                                onClick={() => applyDatePreset(preset)}
-                                                sx={{ textTransform: 'none', minWidth: 'auto' }}
-                                            >
-                                                {label}
-                                            </Button>
-                                        ))}
+                                    <Box
+                                        sx={{
+                                            gridColumn: { xs: '1 / -1', md: 'span 2' },
+                                            display: 'grid',
+                                            gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+                                            gap: 1,
+                                            alignItems: 'center',
+                                        }}
+                                    >
+                                        <TextField
+                                            select
+                                            size="small"
+                                            label="Created At"
+                                            value={datePreset}
+                                            onChange={(e) => {
+                                                const preset = e.target.value as DatePreset;
+                                                if (preset === 'custom') {
+                                                    setDatePreset('custom');
+                                                } else {
+                                                    applyDatePreset(preset);
+                                                }
+                                            }}
+                                        >
+                                            {([
+                                                ['today', 'Today'],
+                                                ['yesterday', 'Yesterday'],
+                                                ['this-week', 'This Week'],
+                                                ['this-month', 'This Month'],
+                                                ['last-month', 'Last Month'],
+                                                ['last-three-months', 'Last 3 Months'],
+                                                ['this-year', 'This Year'],
+                                            ] as [Exclude<DatePreset, 'custom'>, string][]).map(([preset, label]) => (
+                                                <MenuItem key={preset} value={preset}>
+                                                    {label}
+                                                </MenuItem>
+                                            ))}
+                                            <MenuItem value="custom">Custom range</MenuItem>
+                                        </TextField>
                                         <TextField
                                             size="small"
                                             label="From"
@@ -1301,7 +1321,7 @@ export default function AveryNotesPage() {
                                                 setDateFrom(e.target.value);
                                             }}
                                             InputLabelProps={{ shrink: true }}
-                                            sx={{ width: 146 }}
+                                            sx={{ minWidth: 0 }}
                                         />
                                         <TextField
                                             size="small"
@@ -1313,17 +1333,17 @@ export default function AveryNotesPage() {
                                                 setDateTo(e.target.value);
                                             }}
                                             InputLabelProps={{ shrink: true }}
-                                            sx={{ width: 146 }}
+                                            sx={{ minWidth: 0 }}
                                         />
                                         {(dateFrom || dateTo) && (
                                             <Tooltip title="Clear Created At range">
-                                                <IconButton size="small" onClick={clearDateRange}>
+                                                <IconButton size="small" onClick={clearDateRange} aria-label="Clear Created At range">
                                                     <ClearIcon fontSize="small" />
                                                 </IconButton>
                                             </Tooltip>
                                         )}
                                     </Box>
-                                    <FormControl size="small" sx={{ minWidth: 140 }}>
+                                    <FormControl size="small" fullWidth>
                                         <InputLabel>Department</InputLabel>
                                         <Select
                                             multiple
@@ -1358,7 +1378,7 @@ export default function AveryNotesPage() {
                                             ))}
                                         </Select>
                                     </FormControl>
-                                    <FormControl size="small" sx={{ minWidth: 140 }}>
+                                    <FormControl size="small" fullWidth>
                                         <InputLabel>Input Type</InputLabel>
                                         <Select
                                             multiple
@@ -1393,7 +1413,7 @@ export default function AveryNotesPage() {
                                             ))}
                                         </Select>
                                     </FormControl>
-                                    <FormControl size="small" sx={{ minWidth: 126 }}>
+                                    <FormControl size="small" fullWidth>
                                         <InputLabel>Status</InputLabel>
                                         <Select
                                             value={doneFilter}
@@ -1411,20 +1431,16 @@ export default function AveryNotesPage() {
 
                             <Box
                                 sx={{
-                                    flex: '0 0 auto',
-                                    minWidth: { xs: '100%', md: 220 },
-                                    border: '1px solid',
-                                    borderColor: 'divider',
-                                    borderRadius: 2,
-                                    px: 1.25,
-                                    py: 1,
                                     display: 'flex',
-                                    flexDirection: 'column',
+                                    flexWrap: 'wrap',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
                                     gap: 1,
+                                    px: 0.5,
                                 }}
                             >
-                                <Typography variant="caption" sx={{ color: 'text.secondary', letterSpacing: 0.2 }}>
-                                    ACTIONS
+                                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                                    Tools
                                 </Typography>
                                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
                                     <Button
