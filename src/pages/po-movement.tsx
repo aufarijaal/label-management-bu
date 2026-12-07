@@ -31,7 +31,6 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import EditIcon from '@mui/icons-material/Edit';
-import { PhotoSizeSelectActualRounded as RoundPhotoSizeSelectActual } from '@mui/icons-material';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabaseClient';
 
@@ -122,13 +121,6 @@ export default function PoMovementPage() {
     const [submitting, setSubmitting] = React.useState(false);
 
     const [snackbar, setSnackbar] = React.useState(null); // { severity, message }
-
-    // ---- PO details popup ----
-    const [detailsOpen, setDetailsOpen] = React.useState(false);
-    const [detailsLoading, setDetailsLoading] = React.useState(false);
-    const [detailsItem, setDetailsItem] = React.useState(null);
-    const [detailsRows, setDetailsRows] = React.useState([]);
-    const [detailsError, setDetailsError] = React.useState('');
 
     /* ---------------------------------------------------------------------
        If this device has no saved operator name yet, fall back to the
@@ -277,64 +269,6 @@ export default function PoMovementPage() {
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [scannerOpen, scannerMode]);
-
-    /* ---------------------------------------------------------------------
-       PO details popup
-       --------------------------------------------------------------------- */
-    async function openPoDetails(item) {
-        setDetailsItem(item);
-        setDetailsRows([]);
-        setDetailsError('');
-        setDetailsOpen(true);
-        setDetailsLoading(true);
-
-        try {
-            const poSapNumber = formatPo(item);
-            const { data, error } = await supabase
-                .from(ORDER_DATA_TABLE)
-                .select('*')
-                .eq('fty_sap', poSapNumber);
-
-            if (error) throw new Error(error.message);
-            setDetailsRows(data || []);
-            if (!data || data.length === 0) setDetailsError('PO not found in order data');
-        } catch (err) {
-            setDetailsError(err?.message || 'Failed to load PO details');
-        } finally {
-            setDetailsLoading(false);
-        }
-    }
-
-    function closePoDetails() {
-        setDetailsOpen(false);
-        setDetailsItem(null);
-        setDetailsRows([]);
-        setDetailsError('');
-    }
-
-    const detailSizeFields = [
-        ['1', 'size_1'], ['1.5', 'size_1t'], ['2', 'size_2'], ['2.5', 'size_2t'],
-        ['3', 'size_3'], ['3.5', 'size_3t'], ['4', 'size_4'], ['4.5', 'size_4t'],
-        ['5', 'size_5'], ['5.5', 'size_5t'], ['6', 'size_6'], ['6.5', 'size_6t'],
-        ['7', 'size_7'], ['7.5', 'size_7t'], ['8', 'size_8'], ['8.5', 'size_8t'],
-        ['9', 'size_9'], ['9.5', 'size_9t'], ['10', 'size_10'], ['10.5', 'size_10t'],
-        ['11', 'size_11'], ['11.5', 'size_11t'], ['12', 'size_12'], ['12.5', 'size_12t'],
-        ['13', 'size_13'], ['13.5', 'size_13t']
-    ];
-
-    const firstDetailRow = detailsRows.find((row) => row) || null;
-    const detailSizes = detailSizeFields
-        .map(([label, field]) => ({
-            label,
-            qty: detailsRows.reduce((sum, row) => sum + (Number(row[field]) || 0), 0)
-        }))
-        .filter((size) => size.qty > 0);
-    const detailQtyTotal = detailSizes.reduce((sum, size) => sum + size.qty, 0);
-
-    const detailValue = (field) => {
-        const value = firstDetailRow?.[field];
-        return value === null || value === undefined || value === '' ? '—' : String(value);
-    };
 
     /* ---------------------------------------------------------------------
        Confirm + batch submit
@@ -566,14 +500,6 @@ export default function PoMovementPage() {
                                                 disableGutters
                                                 secondaryAction={
                                                     <Stack direction="row" spacing={0.5}>
-                                                        <IconButton
-                                                            edge="end"
-                                                            disabled={submitting || detailsLoading}
-                                                            onClick={() => openPoDetails(item)}
-                                                            aria-label={`Show details for ${formatPo(item)}`}
-                                                        >
-                                                            <RoundPhotoSizeSelectActual color="action" />
-                                                        </IconButton>
                                                         <IconButton edge="end" disabled={submitting} onClick={() => removeItem(item.id)}>
                                                             <DeleteOutlineIcon color="action" />
                                                         </IconButton>
@@ -733,142 +659,6 @@ export default function PoMovementPage() {
                             </Button>
                         </>
                     )}
-                </DialogActions>
-            </Dialog>
-
-            {/* PO details popup */}
-            <Dialog
-                open={detailsOpen}
-                onClose={closePoDetails}
-                maxWidth={false}
-                fullWidth
-                PaperProps={{
-                    sx: {
-                        width: 'calc(100vw - 32px)',
-                        maxWidth: 480,
-                        maxHeight: 'calc(100% - 32px)',
-                        m: 2,
-                        borderRadius: 2,
-                        overflow: 'hidden'
-                    }
-                }}
-            >
-                <DialogTitle sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider', fontWeight: 700 }}>
-                    PO Details — {detailsItem ? formatPo(detailsItem) : ''}
-                </DialogTitle>
-                <DialogContent dividers sx={{ p: { xs: 1.5, sm: 2 }, overflowY: 'auto' }}>
-                    {detailsLoading ? (
-                        <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}>
-                            <CircularProgress size={24} />
-                        </Box>
-                    ) : detailsError ? (
-                        <Alert severity="error">{detailsError}</Alert>
-                    ) : firstDetailRow ? (
-                        <Stack spacing={1.5} sx={{ width: '100%', maxWidth: 480, mx: 'auto' }}>
-                            <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1.5, overflow: 'hidden', bgcolor: 'background.paper' }}>
-                                <Box sx={{ px: 1.5, py: 1, bgcolor: '#17324d', color: '#fff' }}>
-                                    <Typography variant="subtitle1" fontWeight={600}>{detailValue('model_name')}</Typography>
-                                </Box>
-                                <Box sx={{ px: 1.5, py: 0.75 }}>
-                                    <Typography variant="h4" fontWeight={700} sx={{ color: theme.palette.mode === 'dark' ? '#d9eaff' : '#17324d', lineHeight: 1.15, overflowWrap: 'anywhere' }}>
-                                        {detailValue('fty_sap')}
-                                    </Typography>
-                                </Box>
-                                <Box sx={{ px: 1.5, py: 0.65, borderTop: '1px solid', borderColor: 'divider' }}>
-                                    <Typography variant="subtitle1" color="text.secondary">{detailValue('gtn')}</Typography>
-                                </Box>
-                            </Box>
-
-                            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.25 }}>
-                                <Stack spacing={1}>
-                                    <Box sx={{ p: 1.25, bgcolor: theme.palette.mode === 'dark' ? alpha('#90caf9', 0.12) : '#eaf3fb', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-                                        <Typography variant="caption" color="text.secondary">Destination</Typography>
-                                        <Typography fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>{detailValue('destination')}</Typography>
-                                    </Box>
-                                    <Box sx={{ p: 1.25, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-                                        <Typography variant="caption" color="text.secondary">Article</Typography>
-                                        <Typography fontWeight={700}>{detailValue('art')}</Typography>
-                                    </Box>
-                                </Stack>
-                                <Box sx={{
-                                    minHeight: 168,
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    border: '1px solid',
-                                    borderColor: 'divider',
-                                    borderRadius: 1,
-                                    overflow: 'hidden',
-                                    bgcolor: theme.palette.mode === 'dark' ? alpha('#90caf9', 0.1) : '#f5faff'
-                                }}>
-                                    <Typography variant="h4" fontWeight={700} sx={{ mt: 0.5, lineHeight: 1.1 }}>
-                                        {detailQtyTotal.toLocaleString()}
-                                    </Typography>
-                                    <Typography variant="body2" color="text.secondary" fontWeight={600} sx={{ mt: 0.25 }}>
-                                        prs
-                                    </Typography>
-                                </Box>
-                            </Box>
-
-                            <Box>
-                                <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 0.75 }}>
-                                    <Typography variant="subtitle2" fontWeight={700} sx={{ color: theme.palette.mode === 'dark' ? '#d9eaff' : '#17324d' }}>
-                                        Size Run
-                                    </Typography>
-                                    <Typography variant="caption" color="text.secondary">{detailSizes.length} sizes</Typography>
-                                </Stack>
-                                <Box sx={{
-                                    display: 'grid',
-                                    gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
-                                    gap: 0.75,
-                                    '@media (max-width: 359px)': { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }
-                                }}>
-                                    {detailSizes.map((size, index) => (
-                                        <Box key={size.label} sx={{
-                                            minWidth: 0,
-                                            minHeight: 58,
-                                            display: 'flex',
-                                            flexDirection: 'column',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            border: '1px solid',
-                                            borderColor: 'divider',
-                                            borderRadius: 1,
-                                            bgcolor: index % 2 === 0
-                                                ? theme.palette.mode === 'dark' ? alpha('#90caf9', 0.14) : '#eaf3fb'
-                                                : 'background.paper'
-                                        }}>
-                                            <Typography variant="caption" fontWeight={600} sx={{ color: theme.palette.mode === 'dark' ? '#d9eaff' : '#17324d' }}>
-                                                {size.label}
-                                            </Typography>
-                                            <Typography variant="body2" fontWeight={700}>
-                                                {size.qty}
-                                            </Typography>
-                                        </Box>
-                                    ))}
-                                </Box>
-                            </Box>
-
-                            <Box sx={{ p: 1.25, bgcolor: theme.palette.mode === 'dark' ? alpha('#90caf9', 0.08) : '#f5faff', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-                                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(3, minmax(0, 1fr))' }, gap: 1 }}>
-                                    {([
-                                        ['Old GTN', detailValue('old_gtn')],
-                                        ['PODD', detailValue('podd')],
-                                        ['CRD', detailValue('crd')]
-                                    ] as [string, string][]).map(([label, value]) => (
-                                        <Box key={label} sx={{ minWidth: 0 }}>
-                                            <Typography variant="caption" color="text.secondary">{label}</Typography>
-                                            <Typography variant="body2" fontWeight={600} sx={{ overflowWrap: 'anywhere' }}>{value}</Typography>
-                                        </Box>
-                                    ))}
-                                </Box>
-                            </Box>
-                        </Stack>
-                    ) : null}
-                </DialogContent>
-                <DialogActions>
-                    <Button onClick={closePoDetails}>Close</Button>
                 </DialogActions>
             </Dialog>
 

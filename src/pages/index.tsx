@@ -15,12 +15,14 @@ import LocalShippingIcon from '@mui/icons-material/LocalShipping';
 import ImageIcon from '@mui/icons-material/Image';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import NumbersIcon from '@mui/icons-material/Numbers';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from '../context/AuthContext';
 
 const MENU_ITEMS = [
     { label: 'Pengambilan Repro', href: '/repro-movement', icon: TaskAltIcon },
     { label: 'PO Movement', href: '/po-movement', icon: LocalShippingIcon },
+    { label: 'Size Run', href: '/sizerun', icon: InfoOutlinedIcon },
     { label: 'Visual Maker', href: 'https://label-maker-bu.vercel.app/', icon: ImageIcon },
     { label: 'Variant Sequence', href: '/variant-material-sequence', icon: PlaylistAddCheckIcon },
     { label: 'FTY SAP Generator', href: '/fty-sap-generator', icon: NumbersIcon }

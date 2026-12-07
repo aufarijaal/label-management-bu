@@ -723,15 +723,19 @@ export default function PoMovementHistoryPage() {
                         ) : monthlyProgress.length === 0 ? (
                             <Alert severity="info">No outbound monthly progress data available.</Alert>
                         ) : (
-                            <Grid container spacing={1.5}>
-                                {monthlyProgress.map((month) => {
-                                    const monthParts = getCrdMonthParts(String(month.crd_month));
-                                    const percentage = Math.max(0, Math.min(100, Number(month.outbound_percentage) || 0));
-                                    const totalPos = Number(month.total_pos) || 0;
-                                    const outboundPos = Number(month.outbound_pos) || 0;
-                                    const pendingPos = Number(month.pending_pos) || 0;
+                            <>
+                                <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                                    The cards are classified by CRD months.
+                                </Typography>
+                                <Grid container spacing={1.5}>
+                                    {monthlyProgress.map((month) => {
+                                        const monthParts = getCrdMonthParts(String(month.crd_month));
+                                        const percentage = Math.max(0, Math.min(100, Number(month.outbound_percentage) || 0));
+                                        const totalPos = Number(month.total_pos) || 0;
+                                        const outboundPos = Number(month.outbound_pos) || 0;
+                                        const pendingPos = Number(month.pending_pos) || 0;
 
-                                    return (
+                                        return (
                                         <Grid item xs={12} sm={6} md={4} lg={3} xl={2.4} key={month.crd_month}>
                                             <Card
                                                 variant="outlined"
@@ -808,9 +812,10 @@ export default function PoMovementHistoryPage() {
                                                 </CardContent>
                                             </Card>
                                         </Grid>
-                                    );
-                                })}
-                            </Grid>
+                                        );
+                                    })}
+                                </Grid>
+                            </>
                         )}
                     </Box>
                 )}
