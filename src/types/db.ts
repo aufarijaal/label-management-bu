@@ -43,6 +43,7 @@ export type OrderData = {
     model_name: string | null;
     art: string | null;
     destination: string | null;
+    line_aggregator: number | null;
     size_1: number | null;
     size_1t: number | null;
     size_2: number | null;

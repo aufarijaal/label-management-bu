@@ -182,6 +182,7 @@ type FormState = {
     model_name: string;
     art: string;
     destination: string;
+    line_aggregator: string;
     size_1: string;
     size_1t: string;
     size_2: string;
@@ -223,6 +224,7 @@ const EMPTY_FORM: FormState = {
     model_name: '',
     art: '',
     destination: '',
+    line_aggregator: '',
     size_1: '',
     size_1t: '',
     size_2: '',
@@ -277,12 +279,12 @@ function toNullableString(value: string): string | null {
     return trimmed ? trimmed : null;
 }
 
-function toNullableInteger(value: string): number | null {
+function toNullableInteger(value: string, errorMessage = 'Size fields must be valid integers.'): number | null {
     const trimmed = value.trim();
     if (!trimmed) return null;
     const parsed = Number(trimmed);
     if (!Number.isInteger(parsed)) {
-        throw new Error('Size fields must be valid integers.');
+        throw new Error(errorMessage);
     }
     return parsed;
 }
@@ -298,6 +300,7 @@ function mapRowToForm(row: OrderData): FormState {
 
     form.release_date = row.release_date ?? '';
     form.crd = row.crd ?? '';
+    form.line_aggregator = row.line_aggregator == null ? '' : String(row.line_aggregator);
 
     SIZE_KEYS.forEach((field) => {
         form[field] = row[field] == null ? '' : String(row[field]);
@@ -311,6 +314,7 @@ function buildPayload(form: FormState) {
         cancel_status: form.cancel_status,
         release_date: form.release_date ? form.release_date : null,
         crd: form.crd ? form.crd : null,
+        line_aggregator: toNullableInteger(form.line_aggregator, 'Line Aggregator must be a valid integer.'),
     };
 
     TEXT_FIELDS.forEach((field) => {
@@ -360,12 +364,12 @@ function toDateStringCell(value: unknown): string {
     return text;
 }
 
-function toIntegerStringCell(value: unknown): string {
+function toIntegerStringCell(value: unknown, errorMessage = 'Size fields must be valid integers.'): string {
     if (value == null || value === '') return '';
 
     if (typeof value === 'number') {
         if (!Number.isFinite(value) || !Number.isInteger(value)) {
-            throw new Error('Size fields must be valid integers.');
+            throw new Error(errorMessage);
         }
         return String(value);
     }
@@ -375,7 +379,7 @@ function toIntegerStringCell(value: unknown): string {
     const normalized = raw.replace(/,/g, '');
     const parsed = Number(normalized);
     if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) {
-        throw new Error('Size fields must be valid integers.');
+        throw new Error(errorMessage);
     }
     return String(parsed);
 }
@@ -480,6 +484,7 @@ const UPLOAD_FIELDS: UploadFieldKey[] = [
     'gtn',
     'release_date',
     'crd',
+    'line_aggregator',
     'model_number',
     'model_name',
     'art',
@@ -519,7 +524,8 @@ const UPLOAD_HEADER_ALIASES: Record<UploadFieldKey, string[]> = {
     fty_sap: ['FTY SAP#', 'fty_sap', 'FTY SAP'],
     gtn: ['Order Number (GTN)', 'gtn', 'GTN'],
     release_date: ['接单日-Released date', 'release_date', 'Released date'],
-    crd: ['Customer Request Date', 'CRD', 'crd'],
+    crd: ['Customer Request Date', 'Customer Request Date (CRD)', 'CRD', 'crd'],
+    line_aggregator: ['Line Aggregator', 'line_aggregator'],
     model_number: ['Model Number', 'model_number'],
     model_name: ['Model Name', 'model_name'],
     art: ['Article Number', 'art'],
@@ -1008,6 +1014,8 @@ export default function OrderDataPage() {
                     const value = normalizedRow[field];
                     if (field === 'release_date' || field === 'crd') {
                         form[field] = toDateStringCell(value);
+                    } else if (field === 'line_aggregator') {
+                        form[field] = toIntegerStringCell(value, 'Line Aggregator must be a valid integer.');
                     } else if (SIZE_KEYS.includes(field as SizeKey)) {
                         form[field] = toIntegerStringCell(value);
                     } else {

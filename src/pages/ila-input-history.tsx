@@ -1254,7 +1254,11 @@ export default function AveryNotesPage() {
                                 <Box
                                     sx={{
                                         display: 'grid',
-                                        gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                                        gridTemplateColumns: {
+                                            xs: 'minmax(0, 1fr)',
+                                            sm: 'repeat(2, minmax(0, 1fr))',
+                                            lg: 'minmax(220px, 0.9fr) minmax(355px, 1.65fr) repeat(3, minmax(140px, 1fr))',
+                                        },
                                         gap: 1.25,
                                         alignItems: 'center',
                                     }}
@@ -1271,14 +1275,17 @@ export default function AveryNotesPage() {
                                                 </InputAdornment>
                                             )
                                         }}
-                                        sx={{ gridColumn: { xs: '1 / -1', md: 'span 2' } }}
+                                        sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' }, minWidth: 0 }}
                                     />
                                     <Box
                                         sx={{
-                                            gridColumn: { xs: '1 / -1', md: 'span 2' },
+                                            gridColumn: { xs: '1 / -1', sm: 'auto', lg: 'auto' },
                                             display: 'grid',
-                                            gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
-                                            gap: 1,
+                                            gridTemplateColumns: {
+                                                xs: 'repeat(2, minmax(0, 1fr))',
+                                                lg: '120px minmax(0, 1fr) minmax(0, 1fr) auto',
+                                            },
+                                            gap: 0.75,
                                             alignItems: 'center',
                                         }}
                                     >
@@ -1295,6 +1302,7 @@ export default function AveryNotesPage() {
                                                     applyDatePreset(preset);
                                                 }
                                             }}
+                                            sx={{ gridColumn: { xs: '1 / -1', lg: 'auto' }, minWidth: 0 }}
                                         >
                                             {([
                                                 ['today', 'Today'],
@@ -1321,7 +1329,7 @@ export default function AveryNotesPage() {
                                                 setDateFrom(e.target.value);
                                             }}
                                             InputLabelProps={{ shrink: true }}
-                                            sx={{ minWidth: 0 }}
+                                            sx={{ minWidth: 0, gridColumn: { xs: '1 / -1', lg: 'auto' } }}
                                         />
                                         <TextField
                                             size="small"
@@ -1333,11 +1341,16 @@ export default function AveryNotesPage() {
                                                 setDateTo(e.target.value);
                                             }}
                                             InputLabelProps={{ shrink: true }}
-                                            sx={{ minWidth: 0 }}
+                                            sx={{ minWidth: 0, gridColumn: { xs: '1 / -1', lg: 'auto' } }}
                                         />
                                         {(dateFrom || dateTo) && (
                                             <Tooltip title="Clear Created At range">
-                                                <IconButton size="small" onClick={clearDateRange} aria-label="Clear Created At range">
+                                                <IconButton
+                                                    size="small"
+                                                    onClick={clearDateRange}
+                                                    aria-label="Clear Created At range"
+                                                    sx={{ gridColumn: { xs: '1 / -1', lg: 'auto' }, justifySelf: { xs: 'end', lg: 'center' } }}
+                                                >
                                                     <ClearIcon fontSize="small" />
                                                 </IconButton>
                                             </Tooltip>
@@ -1549,33 +1562,6 @@ export default function AveryNotesPage() {
                                 </Typography>
                             ) : (
                                 <>
-                                    <Box
-                                        sx={{
-                                            display: 'flex',
-                                            justifyContent: 'flex-end',
-                                            mb: 1.5,
-                                        }}
-                                    >
-                                        <FormControl size="small" sx={{ minWidth: 132 }}>
-                                            <InputLabel>Rows per page</InputLabel>
-                                            <Select
-                                                value={String(rowsPerPage)}
-                                                label="Rows per page"
-                                                onChange={(e) => {
-                                                    const next = Number(e.target.value);
-                                                    setRowsPerPage(next);
-                                                    setPage(0);
-                                                }}
-                                            >
-                                                {ROWS_PER_PAGE_OPTIONS.map((size) => (
-                                                    <MenuItem key={size} value={String(size)}>
-                                                        {size}
-                                                    </MenuItem>
-                                                ))}
-                                                <MenuItem value={String(ROWS_PER_PAGE_ALL)}>All</MenuItem>
-                                            </Select>
-                                        </FormControl>
-                                    </Box>
                                     <HotTable
                                         ref={hotRef}
                                         theme={htTheme}
