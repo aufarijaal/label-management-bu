@@ -39,6 +39,7 @@ import PendingActionsIcon from '@mui/icons-material/PendingActions';
 import TableChartIcon from '@mui/icons-material/TableChart';
 import BarChartIcon from '@mui/icons-material/BarChart';
 
+import * as XLSX from 'xlsx';
 import { HotTable, type HotTableRef } from '@handsontable/react-wrapper';
 import { registerAllModules } from 'handsontable/registry';
 import type Handsontable from 'handsontable';
@@ -372,12 +373,12 @@ export default function PoMovementHistoryPage() {
                 from += BATCH_SIZE;
             }
 
-            // Newest activity first.
+            // Oldest activity first.
             const activityTime = (row: MovementRow) => {
                 const outTime = row.out_at ? new Date(row.out_at).getTime() : 0;
                 return outTime;
             };
-            allRows.sort((a, b) => activityTime(b) - activityTime(a));
+            allRows.sort((a, b) => activityTime(a) - activityTime(b));
 
             const filteredRows = multiPoList.length > 0
                 ? allRows.filter((row) => {
@@ -465,6 +466,35 @@ export default function PoMovementHistoryPage() {
     const hasDateFilter = Boolean(dateFrom || dateTo);
 
     const htTheme = mode === 'dark' ? MUIThemeForHTTableDark : MUIThemeForHTTableLight;
+
+    const handleExportExcel = () => {
+        const sortedRows = [...rows].sort((a, b) => {
+            const aTime = a.out_at ? new Date(a.out_at).getTime() : 0;
+            const bTime = b.out_at ? new Date(b.out_at).getTime() : 0;
+            return aTime - bTime;
+        });
+        const worksheet = XLSX.utils.aoa_to_sheet([
+            HOT_HEADERS,
+            ...sortedRows.map((row) => [
+                row.fty_sap ?? '',
+                row.model_name ?? '',
+                row.art ?? '',
+                row.destination ?? '',
+                row.out_at ? new Date(row.out_at) : '',
+                row.out_by ?? '',
+            ]),
+        ]);
+        sortedRows.forEach((row, index) => {
+            if (!row.out_at) return;
+            const cell = worksheet[XLSX.utils.encode_cell({ r: index + 1, c: 4 })];
+            if (cell) cell.z = 'dd mmmm yyyy';
+        });
+
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, 'PO Movement');
+        const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+        XLSX.writeFile(workbook, `po-movement-history-${timestamp}.xlsx`);
+    };
 
     const tableData = React.useMemo(
         () =>
@@ -662,6 +692,16 @@ export default function PoMovementHistoryPage() {
                                 <RefreshIcon />
                             </IconButton>
                         </Tooltip>
+                        <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<TableChartIcon fontSize="small" />}
+                            onClick={handleExportExcel}
+                            disabled={loading || rows.length === 0}
+                            sx={{ whiteSpace: 'nowrap', height: 40 }}
+                        >
+                            Export to Excel
+                        </Button>
                         <Button
                             size="small"
                             variant={multiPoList.length > 0 ? 'contained' : 'outlined'}
