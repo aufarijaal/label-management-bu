@@ -39,7 +39,7 @@ import PendingActionsIcon from '@mui/icons-material/PendingActions';
 import TableChartIcon from '@mui/icons-material/TableChart';
 import BarChartIcon from '@mui/icons-material/BarChart';
 
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import { HotTable, type HotTableRef } from '@handsontable/react-wrapper';
 import { registerAllModules } from 'handsontable/registry';
 import type Handsontable from 'handsontable';
@@ -48,6 +48,7 @@ import 'handsontable/styles/ht-theme-main.min.css';
 import { registerTheme } from 'handsontable/themes';
 
 import { supabase } from '../lib/supabaseClient';
+import { parseMovementOperatorInfo } from '../lib/poMovementOperator';
 import { useColorMode } from '../context/ColorModeContext';
 import AppLayout from '../components/AppLayout';
 import type { OrderData } from '../types';
@@ -173,9 +174,23 @@ const MUIThemeForHTTableLight = registerTheme('custom-theme-light', {
 
 const TABLE_NAME = 'order_data';
 
+const QUANTITY_FIELDS = [
+    'size_1', 'size_1t', 'size_2', 'size_2t', 'size_3', 'size_3t', 'size_4', 'size_4t', 'size_5', 'size_5t', 'size_6', 'size_6t',
+    'size_7', 'size_7t', 'size_8', 'size_8t', 'size_9', 'size_9t', 'size_10', 'size_10t', 'size_11', 'size_11t', 'size_12', 'size_12t',
+    'size_13', 'size_13t'
+] as const;
+
 type MovementRow = Pick<
     OrderData,
-    'id' | 'fty_sap' | 'model_name' | 'art' | 'destination' | 'out_at' | 'out_by'
+    | 'id'
+    | 'fty_sap'
+    | 'gtn'
+    | 'model_name'
+    | 'art'
+    | 'destination'
+    | 'out_at'
+    | 'out_by'
+    | (typeof QUANTITY_FIELDS)[number]
 >;
 
 type DatePreset = 'today' | 'yesterday' | 'week' | 'month' | 'all';
@@ -339,7 +354,9 @@ export default function PoMovementHistoryPage() {
         const buildQuery = () => {
             let query = supabase
                 .from(TABLE_NAME)
-                .select('id, fty_sap, model_name, art, destination, out_at, out_by')
+                .select(
+                    'id, fty_sap, gtn, model_name, art, destination, out_at, out_by, size_1, size_1t, size_2, size_2t, size_3, size_3t, size_4, size_4t, size_5, size_5t, size_6, size_6t, size_7, size_7t, size_8, size_8t, size_9, size_9t, size_10, size_10t, size_11, size_11t, size_12, size_12t, size_13, size_13t'
+                )
                 .not('out_at', 'is', null);
 
             if (search) {
@@ -467,46 +484,107 @@ export default function PoMovementHistoryPage() {
 
     const htTheme = mode === 'dark' ? MUIThemeForHTTableDark : MUIThemeForHTTableLight;
 
-    const handleExportExcel = () => {
-        const sortedRows = [...rows].sort((a, b) => {
-            const aTime = a.out_at ? new Date(a.out_at).getTime() : 0;
-            const bTime = b.out_at ? new Date(b.out_at).getTime() : 0;
-            return aTime - bTime;
-        });
-        const worksheet = XLSX.utils.aoa_to_sheet([
-            HOT_HEADERS,
-            ...sortedRows.map((row) => [
-                row.fty_sap ?? '',
-                row.model_name ?? '',
-                row.art ?? '',
-                row.destination ?? '',
-                row.out_at ? new Date(row.out_at) : '',
-                row.out_by ?? '',
-            ]),
-        ]);
-        sortedRows.forEach((row, index) => {
-            if (!row.out_at) return;
-            const cell = worksheet[XLSX.utils.encode_cell({ r: index + 1, c: 4 })];
-            if (cell) cell.z = 'dd mmmm yyyy';
-        });
+    const handleExportExcel = async () => {
+        try {
+            const sortedRows = [...rows].sort((a, b) => {
+                const aTime = a.out_at ? new Date(a.out_at).getTime() : 0;
+                const bTime = b.out_at ? new Date(b.out_at).getTime() : 0;
+                return bTime - aTime;
+            });
+            const headers = ['FTY SAP', 'GTN', 'QTY', 'RECEIVE DATE', 'SENDER', 'SIGN', 'RECEIVER', 'SIGN', 'DEPT', 'ID'];
+            const exportRows = sortedRows.map((row) => {
+                const operator = parseMovementOperatorInfo(row.out_by);
+                return [
+                    row.fty_sap ?? '',
+                    row.gtn ?? '',
+                    QUANTITY_FIELDS.reduce((total, field) => total + (row[field] ?? 0), 0),
+                    row.out_at ? new Date(row.out_at) : '',
+                    '',
+                    '',
+                    operator.name,
+                    '',
+                    operator.dept,
+                    operator.id,
+                ];
+            });
+            const workbook = new ExcelJS.Workbook();
+            const worksheet = workbook.addWorksheet('PO Movement', {
+                pageSetup: {
+                    orientation: 'landscape',
+                    fitToPage: true,
+                    fitToWidth: 1,
+                    fitToHeight: 0,
+                    margins: {
+                        left: 0.25,
+                        right: 0.25,
+                        top: 0.75,
+                        bottom: 0.75,
+                        header: 0.3,
+                        footer: 0.3,
+                    },
+                    printTitlesRow: '1:1',
+                },
+            });
+            worksheet.addRow(headers);
+            exportRows.forEach((row) => worksheet.addRow(row));
+            worksheet.getColumn(4).numFmt = 'dd/mm/yyyy';
 
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, 'PO Movement');
-        const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-        XLSX.writeFile(workbook, `po-movement-history-${timestamp}.xlsx`);
+            headers.forEach((header, columnIndex) => {
+                const maxLength = exportRows.reduce((max, row) => {
+                    const value = row[columnIndex];
+                    const length =
+                        value instanceof Date
+                            ? value.toLocaleDateString('en-GB').length
+                            : String(value ?? '').length;
+                    return Math.max(max, length);
+                }, header.length);
+                worksheet.getColumn(columnIndex + 1).width = Math.min(maxLength + 2, 255);
+            });
+
+            for (let rowNumber = 1; rowNumber <= worksheet.rowCount; rowNumber += 1) {
+                for (let columnNumber = 1; columnNumber <= headers.length; columnNumber += 1) {
+                    worksheet.getCell(rowNumber, columnNumber).border = {
+                        top: { style: 'thin' },
+                        bottom: { style: 'thin' },
+                        left: { style: 'thin' },
+                        right: { style: 'thin' },
+                    };
+                }
+            }
+
+            const buffer = await workbook.xlsx.writeBuffer();
+            const blob = new Blob([new Uint8Array(buffer)], {
+                type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `po-movement-history-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.xlsx`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 0);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to export PO movement history.');
+        }
     };
 
     const tableData = React.useMemo(
         () =>
-            rows.map((row) => ({
-                id: row.id,
-                fty_sap: row.fty_sap ?? '—',
-                model_name: row.model_name ?? '—',
-                art: row.art ?? '—',
-                destination: row.destination ?? '—',
-                out_at: formatDate(row.out_at),
-                out_by: row.out_by ?? '—',
-            })),
+            rows.map((row) => {
+                const operator = parseMovementOperatorInfo(row.out_by);
+                return {
+                    id: row.id,
+                    fty_sap: row.fty_sap ?? '—',
+                    model_name: row.model_name ?? '—',
+                    art: row.art ?? '—',
+                    destination: row.destination ?? '—',
+                    out_at: formatDate(row.out_at),
+                    out_by: operator.name || '—',
+                    out_by_dept: operator.dept || '—',
+                    out_by_id: operator.id || '—',
+                };
+            }),
         [rows]
     );
 
@@ -536,11 +614,13 @@ export default function PoMovementHistoryPage() {
             { data: 'destination', type: 'text', readOnly: true },
             { data: 'out_at', type: 'text', readOnly: true, renderer: dateRenderer },
             { data: 'out_by', type: 'text', readOnly: true },
+            { data: 'out_by_dept', type: 'text', readOnly: true },
+            { data: 'out_by_id', type: 'text', readOnly: true },
         ],
         [dateRenderer]
     );
 
-    const HOT_HEADERS = ['PO', 'Model', 'Article', 'Destination', 'Out At', 'Out By'];
+    const HOT_HEADERS = ['PO', 'Model', 'Article', 'Destination', 'Out At', 'Out By', 'Dept', 'ID'];
 
     const hotRef = React.useRef<HotTableRef>(null);
 

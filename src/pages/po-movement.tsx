@@ -33,6 +33,12 @@ import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import EditIcon from '@mui/icons-material/Edit';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabaseClient';
+import {
+    isValidMovementOperatorInfo,
+    MOVEMENT_OPERATOR_MAX_LENGTH,
+    parseMovementOperatorInfo,
+    type MovementOperatorInfo
+} from '../lib/poMovementOperator';
 
 const ORDER_DATA_TABLE = 'order_data';
 
@@ -94,12 +100,28 @@ export default function PoMovementPage() {
     };
 
     // ---- operator ----
-    // Lazily read any previously saved name on this device so there's no
-    // extra render before it shows up.
-    const [operatorName, setOperatorName] = React.useState(() =>
-        typeof window !== 'undefined' ? window.localStorage.getItem(STORAGE_KEY_OPERATOR) : null
-    );
-    const [nameDraft, setNameDraft] = React.useState('');
+    // Load the saved operator details on this device without an extra render.
+    const [operator, setOperator] = React.useState<MovementOperatorInfo | null>(() => {
+        if (typeof window === 'undefined') return null;
+        const storedOperator = window.localStorage.getItem(STORAGE_KEY_OPERATOR);
+        const info = storedOperator ? parseMovementOperatorInfo(storedOperator) : null;
+        return info && isValidMovementOperatorInfo(info) ? info : null;
+    });
+    const [nameDraft, setNameDraft] = React.useState(() => {
+        if (typeof window === 'undefined') return '';
+        const storedOperator = window.localStorage.getItem(STORAGE_KEY_OPERATOR);
+        return storedOperator ? parseMovementOperatorInfo(storedOperator).name.slice(0, MOVEMENT_OPERATOR_MAX_LENGTH) : '';
+    });
+    const [deptDraft, setDeptDraft] = React.useState(() => {
+        if (typeof window === 'undefined') return '';
+        const storedOperator = window.localStorage.getItem(STORAGE_KEY_OPERATOR);
+        return storedOperator ? parseMovementOperatorInfo(storedOperator).dept.slice(0, MOVEMENT_OPERATOR_MAX_LENGTH) : '';
+    });
+    const [idDraft, setIdDraft] = React.useState(() => {
+        if (typeof window === 'undefined') return '';
+        const storedOperator = window.localStorage.getItem(STORAGE_KEY_OPERATOR);
+        return storedOperator ? parseMovementOperatorInfo(storedOperator).id.slice(0, MOVEMENT_OPERATOR_MAX_LENGTH) : '';
+    });
     const [editingName, setEditingName] = React.useState(false);
 
     // ---- batch of POs waiting to be submitted ----
@@ -128,18 +150,18 @@ export default function PoMovementPage() {
        don't have to type anything.
        --------------------------------------------------------------------- */
     React.useEffect(() => {
-        if (!operatorName && (user?.user_metadata?.full_name || user?.email)) {
-            setOperatorName(user.user_metadata?.full_name || user.email);
+        if (!operator && !nameDraft && (user?.user_metadata?.full_name || user?.email)) {
+            setNameDraft((user.user_metadata?.full_name || user.email).slice(0, MOVEMENT_OPERATOR_MAX_LENGTH));
         }
-    }, [user, operatorName]);
+    }, [user, operator, nameDraft]);
 
-    function saveOperatorName(name) {
-        const trimmed = name.trim();
-        if (!trimmed) return;
-        setOperatorName(trimmed);
+    function saveOperatorInfo(name, dept, id) {
+        const info = { name: name.trim(), dept: dept.trim(), id: id.trim() };
+        if (!isValidMovementOperatorInfo(info)) return;
+        setOperator(info);
         setEditingName(false);
         if (typeof window !== 'undefined') {
-            window.localStorage.setItem(STORAGE_KEY_OPERATOR, trimmed);
+            window.localStorage.setItem(STORAGE_KEY_OPERATOR, JSON.stringify(info));
         }
     }
 
@@ -279,7 +301,7 @@ export default function PoMovementPage() {
         setConfirmOpen(true);
     }
 
-    async function submitOne(item, action, name) {
+    async function submitOne(item, action, operatorInfo) {
         const poSapNumber = formatPo(item);
         const today = getTodayDateString();
 
@@ -313,9 +335,10 @@ export default function PoMovementPage() {
             if (action === 'OUT') {
                 const alreadyOut = existingRows.find((row) => row.out_at);
                 if (alreadyOut) {
+                    const previousOperator = parseMovementOperatorInfo(alreadyOut.out_by);
                     return {
                         ok: false,
-                        errorMessage: `Already marked OUT on ${alreadyOut.out_at}${alreadyOut.out_by ? ` by ${alreadyOut.out_by}` : ''}`
+                        errorMessage: `Already marked OUT on ${alreadyOut.out_at}${previousOperator.name ? ` by ${previousOperator.name}` : ''}`
                     };
                 }
             }
@@ -324,11 +347,11 @@ export default function PoMovementPage() {
                 action === 'OUT'
                     ? {
                           out_at: today,
-                          out_by: name
+                          out_by: JSON.stringify(operatorInfo)
                       }
                     : {
                           in_at: today,
-                          in_by: name
+                          in_by: operatorInfo.name
                       };
 
             const { data, error } = await supabase
@@ -363,7 +386,7 @@ export default function PoMovementPage() {
         // its own success/failure instead of the whole batch failing together.
         for (const item of targetItems) {
             // eslint-disable-next-line no-await-in-loop
-            const result = await submitOne(item, pendingAction, operatorName);
+            const result = await submitOne(item, pendingAction, operator);
             setItems((prev) =>
                 prev.map((it) =>
                     it.id === item.id
@@ -426,11 +449,13 @@ export default function PoMovementPage() {
                             PO Movement
                         </Typography>
                         <Chip
-                            label={operatorName || 'Set name'}
+                            label={operator?.name || 'Set operator'}
                             icon={<EditIcon sx={{ fontSize: 16, color: 'inherit' }} />}
                             variant="outlined"
                             onClick={() => {
-                                setNameDraft(operatorName || '');
+                                setNameDraft(operator?.name || '');
+                                setDeptDraft(operator?.dept || '');
+                                setIdDraft(operator?.id || '');
                                 setEditingName(true);
                             }}
                             sx={{ color: 'text.primary', borderColor: theme.palette.divider }}
@@ -550,25 +575,49 @@ export default function PoMovementPage() {
                 </Container>
             </Box>
 
-            {/* Operator name */}
-            <Dialog open={editingName || !operatorName} maxWidth="xs" fullWidth>
-                <DialogTitle>Operator name</DialogTitle>
+            {/* Operator information */}
+            <Dialog open={editingName || !operator} maxWidth="xs" fullWidth>
+                <DialogTitle>Operator information</DialogTitle>
                 <DialogContent>
                     <TextField
                         autoFocus
                         fullWidth
                         margin="dense"
-                        placeholder="Your name"
+                        label="Name"
+                        placeholder="John"
                         value={nameDraft}
                         onChange={(e) => setNameDraft(e.target.value)}
+                        inputProps={{ maxLength: MOVEMENT_OPERATOR_MAX_LENGTH }}
                         onKeyDown={(e) => {
-                            if (e.key === 'Enter') saveOperatorName(nameDraft);
+                            if (e.key === 'Enter') saveOperatorInfo(nameDraft, deptDraft, idDraft);
                         }}
+                    />
+                    <TextField
+                        fullWidth
+                        margin="dense"
+                        label="Department"
+                        placeholder="Cutting"
+                        value={deptDraft}
+                        onChange={(e) => setDeptDraft(e.target.value)}
+                        inputProps={{ maxLength: MOVEMENT_OPERATOR_MAX_LENGTH }}
+                    />
+                    <TextField
+                        fullWidth
+                        margin="dense"
+                        label="ID (optional)"
+                        placeholder="IB26001234"
+                        value={idDraft}
+                        onChange={(e) => setIdDraft(e.target.value)}
+                        inputProps={{ maxLength: MOVEMENT_OPERATOR_MAX_LENGTH }}
                     />
                 </DialogContent>
                 <DialogActions>
-                    {operatorName && <Button onClick={() => setEditingName(false)}>Cancel</Button>}
-                    <Button variant="contained" disabled={!nameDraft.trim()} onClick={() => saveOperatorName(nameDraft)}>
+                    {operator && <Button onClick={() => setEditingName(false)}>Cancel</Button>}
+                    <Button
+                        variant="contained"
+                        disabled={!isValidMovementOperatorInfo({ name: nameDraft, dept: deptDraft, id: idDraft })}
+                        onClick={() => saveOperatorInfo(nameDraft, deptDraft, idDraft)}
+                    >
                         Save
                     </Button>
                 </DialogActions>
@@ -605,7 +654,7 @@ export default function PoMovementPage() {
                 </DialogTitle>
                 <DialogContent dividers>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                        Operator: {operatorName}
+                        Operator: {operator?.name}
                     </Typography>
                     <List dense disablePadding>
                         {items.map((item) => (
